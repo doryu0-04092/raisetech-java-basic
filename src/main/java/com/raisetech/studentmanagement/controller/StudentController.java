@@ -21,32 +21,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class StudentController {
 
   private final StudentService service;
-  private final StudentConverter converter;
 
   // @Autowired ← コンストラクタが1つなので省略可
-  public StudentController(StudentService service, StudentConverter converter) {
+  public StudentController(StudentService service) {
     this.service = service;
-    this.converter = converter;
   }
 
   /**
-   * 受講生一覧検索です。
-   * 全件検索を行うので、条件指定は行いません。
+   * 受講生一覧検索です。 全件検索を行うので、条件指定は行いません。
    *
    * @return 受講生詳細一覧（全件）
    */
   // @RequestMapping(value = "/studentList", method = RequestMethod.GET) ← の短縮形
   @GetMapping("/studentList")
   public List<StudentDetail> getStudentList() {
-    List<Student> students = service.searchStudentList();
-    List<StudentCourse> studentCourses = service.searchStudentCourseList();
+    List<StudentDetail> studentDetail = service.searchStudentList();
 
-    return converter.convertStudentDetails(students, studentCourses);
+    return studentDetail;
   }
 
   /**
-   * 受講生検索です。
-   * IDに紐づく任意の受講生の情報を取得します。
+   * 受講生検索です。 IDに紐づく任意の受講生の情報を取得します。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -58,8 +53,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生登録です。
-   * 採番したIDを含む登録結果を返します。
+   * 受講生登録です。 採番したIDを含む登録結果を返します。
    *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細
@@ -73,8 +67,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生更新です。
-   * キャンセルフラグの更新もここで行います。
+   * 受講生更新です。 キャンセルフラグの更新もここで行います。
    *
    * @param studentDetail 受講生詳細
    * @return 実行結果

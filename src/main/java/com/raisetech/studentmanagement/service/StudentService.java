@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.service;
 
+import com.raisetech.studentmanagement.controller.converter.StudentConverter;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
@@ -11,28 +12,32 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 受講生情報を扱うサービスです。
- * 検索、登録、更新を行います。
+ * 受講生情報を扱うサービスです。 検索、登録、更新を行います。
  */
 // @Component ← @Service はこれに層の意味を足したもの
 @Service
 public class StudentService {
 
   private final StudentRepository repository;
+  private final StudentConverter converter;
 
   // @Autowired ← コンストラクタが1つなので省略可
-  public StudentService(StudentRepository repository) {
+
+  public StudentService(StudentRepository repository, StudentConverter converter) {
     this.repository = repository;
+    this.converter = converter;
   }
 
   /**
-   * 受講生の全件検索を行います。
-   * キャンセル済みの受講生も含みます。
+   * 受講生の全件検索を行います。 キャンセル済みの受講生も含みます。
    *
    * @return 受講生（全件）
    */
-  public List<Student> searchStudentList() {
-    return repository.searchStudentList();
+  public List<StudentDetail> searchStudentList() {
+    List<Student> students = repository.searchStudentList();
+    List<StudentCourse> studentCourses = repository.searchStudentCourseList();
+    List<StudentDetail> studentDetails = converter.convertStudentDetails(students, studentCourses);
+    return studentDetails;
   }
 
   /**
@@ -45,8 +50,7 @@ public class StudentService {
   }
 
   /**
-   * 受講生とそのコース情報の登録を行います。
-   * IDはUUIDでここで採番し、受講開始日と修了予定日も登録時に設定します。
+   * 受講生とそのコース情報の登録を行います。 IDはUUIDでここで採番し、受講開始日と修了予定日も登録時に設定します。
    *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細（採番したIDを含む）
@@ -75,8 +79,7 @@ public class StudentService {
   }
 
   /**
-   * 受講生検索です。
-   * IDに紐づく受講生と、その受講生のコース情報を取得します。
+   * 受講生検索です。 IDに紐づく受講生と、その受講生のコース情報を取得します。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -93,8 +96,7 @@ public class StudentService {
   }
 
   /**
-   * 受講生とそのコース情報の更新を行います。
-   * キャンセルフラグの更新もここで行います。
+   * 受講生とそのコース情報の更新を行います。 キャンセルフラグの更新もここで行います。
    *
    * @param studentDetail 受講生詳細
    */
