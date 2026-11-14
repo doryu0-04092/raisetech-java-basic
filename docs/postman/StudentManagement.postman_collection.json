@@ -1,0 +1,179 @@
+{
+  "info": {
+    "_postman_id": "b2c7e41a-9d55-4e18-9c33-5a1f0e7d2a11",
+    "name": "受講生管理システム (REST化後)",
+    "description": "動画33〜34のREST化を適用した後のエンドポイント一式。\n@RestController により全ハンドラの戻り値がレスポンスボディそのものになっている。\n単一検索は /student/{id}（@PathVariable）、登録は登録結果のStudentDetailを返す。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "studentId",
+      "value": "3f2504e0-4f89-41d3-9a0c-0305e82c3302"
+    },
+    {
+      "key": "course3Id",
+      "value": "7f8a9b0c-1d2e-4f30-8a1b-000000000003"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 受講生一覧検索 (GET → JSON配列)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/studentList",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "studentList"
+          ]
+        },
+        "description": "期待: 200 / Content-Type: application/json\nREST化前は完成したHTMLが返っていた。現在は StudentDetail の配列。\nstudentCourses が student の内側に入れ子になっている構造をBodyタブで確認する。"
+      },
+      "response": []
+    },
+    {
+      "name": "02 受講生単一検索 (GET /student/{id})",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/student/{{studentId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "student",
+            "{{studentId}}"
+          ]
+        },
+        "description": "期待: 200 / StudentDetail 1件\n\nURLが /updateStudent?id=... から /student/{id} に変わった。\nクエリパラメータ(@RequestParam)からパス変数(@PathVariable)への移行。\nPostman側もParamsのクエリ欄ではなくURLのパスに値が入る形になる。"
+      },
+      "response": []
+    },
+    {
+      "name": "03 受講生更新 (POST JSON) ★動画33の課題",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=UTF-8"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/updateStudent",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "updateStudent"
+          ]
+        },
+        "description": "★これが動画33の課題。\n期待: 200 / ボディに「更新処理が成功しました」\n\n@RequestBody がボディのJSONを Jackson で StudentDetail に変換する。\nid を含めること。含めないと UPDATE の WHERE 句が外れて失敗する。",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student\": {\n    \"id\": \"{{studentId}}\",\n    \"name\": \"鈴木 花子\",\n    \"kanaName\": \"スズキ ハナコ\",\n    \"nickname\": \"ハナ\",\n    \"email\": \"suzuki@example.com\",\n    \"area\": \"大阪府大阪市\",\n    \"age\": 35,\n    \"gender\": \"女性\",\n    \"remark\": \"動画33の課題：RequestBodyでJSON更新\",\n    \"isDeleted\": false\n  },\n  \"studentCourses\": [\n    {\n      \"id\": \"{{course3Id}}\",\n      \"studentId\": \"{{studentId}}\",\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "04 受講生登録 (POST JSON → 登録結果が返る)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json; charset=UTF-8"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/registerStudent",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "registerStudent"
+          ]
+        },
+        "description": "期待: 200 / 登録された StudentDetail が丸ごと返る\n\n以前はメッセージ文字列だったが、採番されたUUIDを知るため登録結果そのものを返す形に変更。\nレスポンスの student.id が、サーバーが採番した値。\nid は送らない（送ってもサーバー側で上書きされる）。",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student\": {\n    \"name\": \"REST 登録テスト\",\n    \"kanaName\": \"レスト トウロクテスト\",\n    \"nickname\": \"レストくん\",\n    \"email\": \"rest-test@example.com\",\n    \"area\": \"北海道札幌市\",\n    \"age\": 20,\n    \"gender\": \"その他\",\n    \"remark\": \"動画33 REST化の登録確認\",\n    \"isDeleted\": false\n  },\n  \"studentCourses\": [\n    {\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "05 更新をフォーム形式で送る → 415 (失敗を確認する)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/x-www-form-urlencoded"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/updateStudent",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "updateStudent"
+          ]
+        },
+        "description": "期待: 415 Unsupported Media Type\n\n動画33 35:30「フォームデータはダメです」の再現。\n@RequestBody は application/json しか受け付けない。\nREST化前はこの形式が正解だったので、何が変わったかを対比で確認する用。",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "student.id",
+              "value": "{{studentId}}"
+            },
+            {
+              "key": "student.name",
+              "value": "鈴木 花子"
+            }
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "06 削除した新規登録フォーム (GET) → 404",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/newStudent",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "newStudent"
+          ]
+        },
+        "description": "期待: 404 Not Found\n\n空のフォームを描画するだけの入口だったため、画面を返さなくなった時点で削除した。\n入力欄の初期表示はフロントエンド側の責務になる。"
+      },
+      "response": []
+    }
+  ]
+}

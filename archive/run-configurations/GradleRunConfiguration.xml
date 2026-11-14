@@ -1,0 +1,5 @@
+<component name="ProjectRunConfigurationManager">
+      <configuration name="GradleRunConfiguration">
+        <watch expression="bookList" language="JAVA" />
+      </configuration>
+</component>

@@ -1,0 +1,112 @@
+# 受講生管理システム ER図
+
+RaiseTech Javaコース 動画21「実際に構築するWebアプリの解説とテーブル設計」
+
+**対応マイグレーション: V2 まで適用した状態**（`src/main/resources/db/migration/`）
+更新ルールは末尾の「このER図の更新ルール」を参照。
+
+## 目的・要件
+
+- **目的**: 受講生の個人情報や、何のコースを受けたかを管理したい
+- **要件**:
+  - 受講生情報を検索・登録・更新・削除できること
+  - 受講生のコース情報を検索・登録・更新・削除できること
+- **技術要件**: Java / Spring Boot / MyBatis / MySQL
+
+## ER図
+
+```mermaid
+erDiagram
+    students ||--o{ students_courses : "1人が複数コースを受講できる"
+
+    students {
+        VARCHAR(36)  id        PK "ID"
+        VARCHAR(100) name         "名前（フルネーム）"
+        VARCHAR(100) kana_name    "フリガナ"
+        VARCHAR(50)  nickname     "ニックネーム"
+        VARCHAR(255) email        "メールアドレス"
+        VARCHAR(100) area         "住んでる地域（市区町村）"
+        INT          age          "年齢"
+        VARCHAR(10)  gender       "性別"
+        VARCHAR(255) remark       "備考"
+        BOOLEAN      is_deleted   "削除フラグ（論理削除）"
+    }
+
+    students_courses {
+        VARCHAR(36)  id          PK "ID"
+        VARCHAR(36)  student_id  FK "受講生情報のID"
+        VARCHAR(100) course_name    "コース名"
+        DATETIME     start_date     "受講開始日"
+        DATETIME     end_date       "受講修了予定日"
+    }
+```
+
+## 1対多にした理由
+
+受講生は複数のコースを受講しうる（Javaコース受講後にデザインコースを追加するなど）。
+
+もし受講生テーブルの中にコース情報を持たせると、同じ人が受講コースの数だけ行として重複する。
+
+| id | 名前 | 年齢 | 地域 | コース |
+|---|---|---|---|---|
+| 1 | 江並 公史 | 37 | 奈良県 | Javaコース |
+| 2 | 江並 公史 | 37 | 奈良県 | デザインコース |
+
+この持ち方には次の問題がある。
+
+1. **更新漏れが起きる** — 名前や年齢を変えたとき、片方だけ更新すると情報が食い違う
+2. **更新コストが上がる** — コース1件を変えたいだけなのに、全行の個人情報を更新する必要がある
+3. **件数が正しく数えられない** — 「受講生は何人か」を数えると、複数コース受講者が重複して数えられる
+
+そのため受講生とコースを別テーブルに分け、`students_courses` 側が `student_id` を持つ形にした。
+
+## 外部キーをコース側に持たせた理由
+
+`students` 側にコースのIDを持たせようとすると、コースは複数あるため1つのカラムに複数のIDを入れることになる（カンマ区切りなど）。これは結合が煩雑になる。
+
+一方、コース側から見た受講生は必ず1人なので、`students_courses.student_id` に1つだけ持たせれば一意に紐づく。
+
+受講生側からコース情報を取得したい場合は、`JOIN` で結合して取得する。
+
+```sql
+SELECT s.name, sc.course_name, sc.start_date, sc.end_date
+FROM students s
+JOIN students_courses sc ON s.id = sc.student_id;
+```
+
+## カラム追加の履歴
+
+ER図は「現在の状態」だけを表すため、どのマイグレーションで入った列かはここに残す。
+
+| マイグレーション | 内容 |
+|---|---|
+| `V1__create_students_tables.sql` | `students` / `students_courses` を新規作成 |
+| `V2__add_remark_and_is_deleted.sql` | `students` に `remark` と `is_deleted` を追加 |
+
+### `is_deleted` の実際の型
+
+DDLには `BOOLEAN` と書いているが、MySQLに `BOOLEAN` 型は存在せず **`TINYINT(1)` の別名**として扱われる。
+そのため `SHOW CREATE TABLE` では `tinyint(1)` と表示される。ER図上は意図が伝わる `BOOLEAN` 表記で揃えている。
+
+Java側は `Boolean`（ラッパー型）で受ける。`boolean`（プリミティブ型）にすると
+Lombokのゲッターが `isDeleted()` になり、JavaBeanのプロパティ名が `deleted` に変わって
+MyBatis・Jackson・Thymeleafの3者で名前が食い違う（詳細は `model/Student.java` のコメント）。
+
+## このER図の更新ルール
+
+このファイルは**手書きで維持している**。生成ツールを入れていないため、放置すると実物とずれる。
+実際に V2 で追加した `remark` / `is_deleted` が長期間この図に反映されておらず、
+`is_deleted` の設計を検討する際に図を根拠にできない状態になっていた。
+
+そのため以下をルールとする。
+
+1. **`db/migration/` に `CREATE TABLE` または `ALTER TABLE` を含むファイルを追加したら、同じPR内でこのER図も更新する。**
+   別PRに分けない。分けた時点でずれる。
+2. 更新したら冒頭の「対応マイグレーション」の版数と「カラム追加の履歴」の表も直す。
+3. 正しい現在の状態は常にDB本体から取る。記憶やこの図から書き起こさない。
+
+   ```bash
+   docker exec mysql-study mysql -uroot -proot --default-character-set=utf8mb4 \
+     -e "SHOW CREATE TABLE raisetech.students\G"
+   ```
+4. このルールが守られない回数が増えたら、手書きをやめて生成ツール（`tbls` など）の導入を検討する。

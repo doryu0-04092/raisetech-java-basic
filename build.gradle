@@ -1,0 +1,60 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.1.2'
+    id 'io.spring.dependency-management' version '1.1.7'
+}
+
+group = 'com.raisetech'
+version = '1.0-SNAPSHOT'
+
+// Lombok を使うための設定。
+// compileOnly が annotationProcessor を継承することで、
+// コンパイル時のアノテーション処理（getter/setter の自動生成）が有効になる。
+configurations {
+    compileOnly {
+        extendsFrom annotationProcessor
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+    // Thymeleaf。HTMLテンプレートに値を埋め込んで画面を描画する。
+    implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
+    implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'
+    runtimeOnly 'com.mysql:mysql-connector-j'
+
+    // Flyway。DBスキーマのマイグレーション。flyway-mysql はMySQL対応モジュール。
+    implementation 'org.springframework.boot:spring-boot-flyway'
+    implementation 'org.flywaydb:flyway-mysql'
+
+    // Lombok。compileOnly なので実行時のjarには含まれない（コンパイル時だけ必要）
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+
+    testImplementation platform('org.junit:junit-bom:6.0.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+springBoot {
+    mainClass = 'com.raisetech.studentmanagement.Application'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.withType(JavaExec).configureEach {
+    defaultCharacterEncoding = 'UTF-8'
+    jvmArgs('-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8')
+}
+
+test {
+    useJUnitPlatform()
+    defaultCharacterEncoding = 'UTF-8'
+}

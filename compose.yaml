@@ -1,0 +1,45 @@
+# ローカル開発用 MySQL
+#   起動: docker compose up -d --wait
+#   停止: docker compose down          （データは残る）
+#   破棄: docker compose down -v       （ボリュームごと削除）
+# プロジェクト名。省略するとフォルダ名から自動導出され、
+# フォルダをリネームした瞬間に別プロジェクト扱いになるため明示する。
+name: student-management
+
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: mysql-study
+    restart: unless-stopped
+
+    environment:
+      # パスワードは環境変数 DB_PASSWORD から取得する。
+      # 未設定ならローカル開発用のフォールバック値を使う。
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+      # 初回起動時にこのデータベースを作成する
+      MYSQL_DATABASE: raisetech
+      # コンテナOSのタイムゾーン
+      TZ: Asia/Tokyo
+
+    command: >
+      --default-time-zone=+09:00
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_0900_ai_ci
+
+    ports:
+      - "3306:3306"
+
+    volumes:
+      # 名前付きボリューム。匿名ボリュームと違い、どのデータがどこにあるか追跡できる
+      - mysql-data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_PASSWORD:-root}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+volumes:
+  mysql-data:

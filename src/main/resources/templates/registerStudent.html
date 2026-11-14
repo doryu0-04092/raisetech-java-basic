@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!--/* xmlns:th の宣言が無いと th: 属性が無視される。必須。 */-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>受講生登録</title>
+</head>
+<body>
+
+<h1>受講生登録</h1>
+
+<!--/*
+  th:action … 送信先URL。Controller の @PostMapping の値と一致させる。
+  th:object … このフォームが編集する対象オブジェクト。model.addAttribute の名前と一致させる。
+  method    … HTML標準の属性。POSTで送る指定。
+*/-->
+<form th:action="@{/registerStudent}" th:object="${studentDetail}" method="post">
+
+  <!--/* th:field の *{...} は th:object からの相対パス。name/id/value の3属性が自動生成される。 */-->
+  <div>
+    <label>名前：<input type="text" th:field="*{student.name}"></label>
+  </div>
+  <div>
+    <label>フリガナ：<input type="text" th:field="*{student.kanaName}"></label>
+  </div>
+  <div>
+    <label>ニックネーム：<input type="text" th:field="*{student.nickname}"></label>
+  </div>
+  <div>
+    <label>メールアドレス：<input type="text" th:field="*{student.email}"></label>
+  </div>
+  <div>
+    <label>地域：<input type="text" th:field="*{student.area}"></label>
+  </div>
+  <div>
+    <label>年齢：<input type="number" th:field="*{student.age}"></label>
+  </div>
+  <div>
+    <label>性別：<input type="text" th:field="*{student.gender}"></label>
+  </div>
+  <div>
+    <label>備考：<input type="text" th:field="*{student.remark}"></label>
+  </div>
+
+  <!--/*
+    コース情報は1人につき複数持てるリストなので、添字付きの名前で送る必要がある。
+    stat.index は Thymeleaf が用意する繰り返し変数で、0から始まる連番。
+    th:field の中の __${...}__ は「先に評価して文字列を埋め込む」という前処理の記法。
+    結果 name="studentCourses[0].courseName" が生成され、リストの0番目として受け取れる。
+    新規申込で選ぶコースは1つという想定なので、入力欄は1行だけ出る。
+  */-->
+  <div th:each="studentCourse, stat : *{studentCourses}">
+    <label th:for="|courseName${stat.index}|">受講コース名：</label>
+    <input type="text" th:id="|courseName${stat.index}|"
+           th:field="*{studentCourses[__${stat.index}__].courseName}">
+  </div>
+
+  <!--/* type="submit" を押すと form の th:action へ POST が飛ぶ。 */-->
+  <div>
+    <button type="submit">登録</button>
+  </div>
+</form>
+
+<p><a th:href="@{/studentList}">受講生一覧へ</a></p>
+
+</body>
+</html>

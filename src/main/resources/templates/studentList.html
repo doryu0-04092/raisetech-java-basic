@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<!--/* xmlns:th の宣言が無いと th: 属性が無視される。必須。 */-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <title>受講生一覧</title>
+</head>
+<body>
+
+<h1>受講生一覧</h1>
+
+<p><a th:href="@{/newStudent}">新規登録</a></p>
+
+<table border="1">
+  <thead>
+  <tr>
+    <th>ID</th>
+    <th>名前</th>
+    <th>フリガナ</th>
+    <th>ニックネーム</th>
+    <th>メールアドレス</th>
+    <th>地域</th>
+    <th>年齢</th>
+    <th>性別</th>
+    <th>備考</th>
+    <th>キャンセル</th>
+    <th>受講コース</th>
+  </tr>
+  </thead>
+  <tbody>
+  <!--/* th:each が受講生の数だけ <tr> を複製する。<td> 内のダミー値は直接開いたとき用。 */-->
+  <tr th:each="studentDetail : ${studentList}">
+    <td th:text="${studentDetail.student.id}">1</td>
+    <!--/* 名前をクリックすると ?id=... 付きで更新画面へ飛ぶ。
+         @{/updateStudent(id=...)} のカッコがクエリパラメータの指定。 */-->
+    <td>
+      <a th:href="@{/updateStudent(id=${studentDetail.student.id})}"
+         th:text="${studentDetail.student.name}">山田 太郎</a>
+    </td>
+    <td th:text="${studentDetail.student.kanaName}">ヤマダ タロウ</td>
+    <td th:text="${studentDetail.student.nickname}">タロー</td>
+    <td th:text="${studentDetail.student.email}">taro@example.com</td>
+    <td th:text="${studentDetail.student.area}">東京都新宿区</td>
+    <td th:text="${studentDetail.student.age}">30</td>
+    <td th:text="${studentDetail.student.gender}">男性</td>
+    <td th:text="${studentDetail.student.remark}">2026年4月期入学</td>
+    <!--/*
+      キャンセル（論理削除）の状態。表示専用。
+      ★ th:field ではなく th:checked を使う。th:field は form の th:object を前提とするため、
+        フォームの外で使うと「Neither BindingResult nor plain target object available」で落ちる。
+      disabled を付けて操作できないことを明示する（ここで押しても何も送信されない）。
+      th:id は描画後のHTMLに残る唯一の手掛かり。th:checked は評価されると消えるため、
+      完成したHTMLからは「どの受講生の行か」が分からなくなる。受講生IDを材料に使うのは
+      一意かつ不変だから。接頭辞 isDeleted- は、数字始まりのidを避ける意味もある。
+    */-->
+    <td>
+      <input type="checkbox" th:id="|isDeleted-${studentDetail.student.id}|"
+             th:checked="${studentDetail.student.isDeleted}" disabled>
+    </td>
+
+    <!--/* 1人が複数コースを持つため、入れ子のテーブルで0件以上を表示する。 */-->
+    <td>
+      <table border="1">
+        <tr th:each="studentCourse : ${studentDetail.studentCourses}">
+          <td th:text="${studentCourse.courseName}">Javaコース</td>
+          <td th:text="${studentCourse.startDate}">2025-04-01T00:00</td>
+          <td th:text="${studentCourse.endDate}">2025-09-30T00:00</td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+  </tbody>
+</table>
+
+</body>
+</html>
