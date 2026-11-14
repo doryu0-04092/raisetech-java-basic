@@ -22,31 +22,21 @@ public class StudentService {
   private final StudentConverter converter;
 
   // @Autowired ← コンストラクタが1つなので省略可
-
   public StudentService(StudentRepository repository, StudentConverter converter) {
     this.repository = repository;
     this.converter = converter;
   }
 
   /**
-   * 受講生の全件検索を行います。 キャンセル済みの受講生も含みます。
+   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。
+   * キャンセル済みの受講生も含みます。
    *
-   * @return 受講生（全件）
+   * @return 受講生詳細一覧（全件）
    */
   public List<StudentDetail> searchStudentList() {
     List<Student> students = repository.searchStudentList();
     List<StudentCourse> studentCourses = repository.searchStudentCourseList();
-    List<StudentDetail> studentDetails = converter.convertStudentDetails(students, studentCourses);
-    return studentDetails;
-  }
-
-  /**
-   * 受講生のコース情報の全件検索を行います。
-   *
-   * @return 受講生のコース情報（全件）
-   */
-  public List<StudentCourse> searchStudentCourseList() {
-    return repository.searchStudentCourseList();
+    return converter.convertStudentDetails(students, studentCourses);
   }
 
   /**

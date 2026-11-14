@@ -1,9 +1,6 @@
 package com.raisetech.studentmanagement.controller;
 
-import com.raisetech.studentmanagement.controller.converter.StudentConverter;
 import com.raisetech.studentmanagement.domain.StudentDetail;
-import com.raisetech.studentmanagement.model.Student;
-import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +32,7 @@ public class StudentController {
   // @RequestMapping(value = "/studentList", method = RequestMethod.GET) ← の短縮形
   @GetMapping("/studentList")
   public List<StudentDetail> getStudentList() {
-    List<StudentDetail> studentDetail = service.searchStudentList();
-
-    return studentDetail;
+    return service.searchStudentList();
   }
 
   /**
