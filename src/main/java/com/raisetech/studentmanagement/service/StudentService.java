@@ -1,6 +1,5 @@
 package com.raisetech.studentmanagement.service;
 
-import com.raisetech.studentmanagement.controller.converter.StudentConverter;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
@@ -19,10 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class StudentService {
 
   private final StudentRepository repository;
-  private final StudentConverter converter;
+  private final StudentDetailConverter converter;
 
   // @Autowired ← コンストラクタが1つなので省略可
-  public StudentService(StudentRepository repository, StudentConverter converter) {
+  public StudentService(StudentRepository repository, StudentDetailConverter converter) {
     this.repository = repository;
     this.converter = converter;
   }

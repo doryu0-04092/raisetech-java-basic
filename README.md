@@ -10,16 +10,15 @@ Spring Boot + MyBatis + MySQL の REST API。
 ```
 src/main/java/com/raisetech/studentmanagement/
 ├── Application.java              エントリポイント
-├── controller/
-│   ├── StudentController.java    REST API（@RestController）
-│   └── converter/
-│       └── StudentConverter.java 受講生とコースを突き合わせて StudentDetail を組む
+├── controller/StudentController.java  REST API（@RestController）
 ├── domain/StudentDetail.java     受講生 + そのコース一覧をまとめたレスポンス用クラス
 ├── model/
 │   ├── Student.java              students テーブル
 │   └── StudentCourse.java        students_courses テーブル
 ├── repository/StudentRepository.java  MyBatis の Mapper
-└── service/StudentService.java
+└── service/
+    ├── StudentService.java
+    └── StudentDetailConverter.java 受講生とコースを突き合わせて StudentDetail を組む（package-private）
 
 src/main/resources/
 ├── application.properties

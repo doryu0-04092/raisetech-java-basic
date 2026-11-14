@@ -134,7 +134,7 @@ service.searchStudentCourseList()  // List<StudentCourse> が返る
 
 - 引数：**なし**（全件検索のため）
 - 定義：`StudentRepository`（interface。実装は MyBatis が実行時に生成）
-- `StudentService` が同名メソッドで中継し、`StudentController` が呼ぶ
+- `StudentService#searchStudentList` が呼ぶ（以前は `StudentController` が呼んでいた）
 
 ### `convertStudentDetails()`
 
@@ -144,7 +144,7 @@ converter.convertStudentDetails( 受講生の一覧, コース情報の一覧 )
 
 - 引数：**2つ**（`List<Student>` と `List<StudentCourse>`）
 - 戻り値：`List<StudentDetail>`
-- 定義：`StudentConverter`（`@Component`）
+- 定義：`StudentDetailConverter`（`@Component`。`service` パッケージの package-private クラス）
 
 ## E. Spring（1種）
 

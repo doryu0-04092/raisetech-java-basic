@@ -1,4 +1,4 @@
-package com.raisetech.studentmanagement.controller.converter;
+package com.raisetech.studentmanagement.service;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.model.Student;
@@ -7,10 +7,12 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 /**
- * 受講生とコース情報を受講生詳細に変換するコンバーターです。
+ * 受講生とコース情報から受講生詳細を組み立てるコンバーターです。
  */
+// public を付けていないため同じパッケージ（service）からしか参照できない。
+// 他の層から使う必要が出たら public にする。
 @Component
-public class StudentConverter {
+class StudentDetailConverter {
 
   /**
    * 受講生に紐づくコース情報をマッピングします。
