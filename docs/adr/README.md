@@ -39,5 +39,6 @@
 | [0009](0009-partial-update-handling.md) | 全置換更新に部分JSONが届く問題への対応方針 | **提案** | 2026-11-15 |
 | [0010](0010-git-workflow-for-study-repo.md) | 学習用リポジトリのGit運用 | 承認 | 2026-11-15 |
 | [0011](0011-converter-placement-and-naming.md) | コンバーターをサービスパッケージに置き、package-private にする | 承認 | 2026-11-15 |
+| [0012](0012-sql-in-mapper-xml.md) | SQLをアノテーションではなくMapper XMLに書く | 承認 | 2026-11-17 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。
