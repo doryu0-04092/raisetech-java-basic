@@ -113,8 +113,6 @@ public class StudentService {
       return;
     }
 
-    for (StudentCourse studentCourse : studentDetail.getStudentCourses()) {
-      repository.updateStudentCourse(studentCourse);
-    }
+    studentDetail.getStudentCourses().forEach(repository::updateStudentCourse);
   }
 }
