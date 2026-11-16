@@ -21,14 +21,14 @@ public class StudentService {
   private final StudentDetailConverter converter;
 
   // @Autowired ← コンストラクタが1つなので省略可
-  public StudentService(StudentRepository repository, StudentDetailConverter converter) {
+  public StudentService(StudentRepository repository,
+      StudentDetailConverter converter) {
     this.repository = repository;
     this.converter = converter;
   }
 
   /**
-   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。
-   * キャンセル済みの受講生も含みます。
+   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。 キャンセル済みの受講生も含みます。
    *
    * @return 受講生詳細一覧（全件）
    */
