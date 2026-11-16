@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 受講生情報を扱うサービスです。 検索、登録、更新を行います。
+ * 受講生詳細を扱うサービスです。 検索、登録、更新を行います。
  */
 // @Component ← @Service はこれに層の意味を足したもの
 @Service
@@ -39,7 +39,8 @@ public class StudentService {
   }
 
   /**
-   * 受講生とそのコース情報の登録を行います。 IDはUUIDでここで採番し、受講開始日と修了予定日も登録時に設定します。
+   * 受講生詳細の登録を行います。 受講生と受講生コース情報を個別に登録し、受講生コース情報には
+   * 受講生を紐づける値とコース開始日・コース終了日を設定します。
    *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細（採番したIDを含む）
@@ -57,10 +58,7 @@ public class StudentService {
     LocalDateTime startDate = LocalDateTime.now();
 
     for (StudentCourse studentCourse : studentDetail.getStudentCourses()) {
-      studentCourse.setId(UUID.randomUUID().toString());
-      studentCourse.setStudentId(student.getId());
-      studentCourse.setStartDate(startDate);
-      studentCourse.setEndDate(startDate.plusYears(1));
+      initStudentCourse(studentCourse, student, startDate);
       repository.registerStudentCourse(studentCourse);
     }
 
@@ -68,7 +66,23 @@ public class StudentService {
   }
 
   /**
-   * 受講生検索です。 IDに紐づく受講生と、その受講生のコース情報を取得します。
+   * 受講生コース情報を登録する際の初期情報を設定します。
+   * 同じ登録で作られるコースの開始日をそろえるため、開始日は呼び出し元から受け取ります。
+   *
+   * @param studentCourse 受講生コース情報
+   * @param student 紐づけ先の受講生
+   * @param startDate コース開始日
+   */
+  private void initStudentCourse(StudentCourse studentCourse, Student student,
+      LocalDateTime startDate) {
+    studentCourse.setId(UUID.randomUUID().toString());
+    studentCourse.setStudentId(student.getId());
+    studentCourse.setStartDate(startDate);
+    studentCourse.setEndDate(startDate.plusYears(1));
+  }
+
+  /**
+   * 受講生詳細の検索です。 IDに紐づく受講生と、その受講生のコース情報を取得します。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -85,7 +99,8 @@ public class StudentService {
   }
 
   /**
-   * 受講生とそのコース情報の更新を行います。 キャンセルフラグの更新もここで行います。
+   * 受講生詳細の更新を行います。 受講生と受講生コース情報をそれぞれ更新します。
+   * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
    * @param studentDetail 受講生詳細
    */

@@ -25,7 +25,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生一覧検索です。 全件検索を行うので、条件指定は行いません。
+   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。
    *
    * @return 受講生詳細一覧（全件）
    */
@@ -36,7 +36,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生検索です。 IDに紐づく任意の受講生の情報を取得します。
+   * 受講生詳細の検索です。 IDに紐づく任意の受講生の情報を取得します。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -48,7 +48,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生登録です。 採番したIDを含む登録結果を返します。
+   * 受講生詳細の登録です。 採番したIDを含む登録結果を返します。
    *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細
@@ -62,7 +62,7 @@ public class StudentController {
   }
 
   /**
-   * 受講生更新です。 キャンセルフラグの更新もここで行います。
+   * 受講生詳細の更新です。 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
    * @param studentDetail 受講生詳細
    * @return 実行結果
