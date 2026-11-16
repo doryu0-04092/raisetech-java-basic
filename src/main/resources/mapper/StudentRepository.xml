@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- namespace は対になるMapperインターフェースの完全修飾名。
+     各タグの id はそのインターフェースのメソッド名と一致させる。 -->
+<mapper namespace="com.raisetech.studentmanagement.repository.StudentRepository">
+
+  <!-- 受講生の全件検索 -->
+  <select id="searchStudentList" resultType="com.raisetech.studentmanagement.model.Student">
+    SELECT * FROM students
+  </select>
+
+  <!-- 受講生のコース情報の全件検索 -->
+  <select id="searchStudentCourseList"
+          resultType="com.raisetech.studentmanagement.model.StudentCourse">
+    SELECT * FROM students_courses
+  </select>
+
+  <!-- 受講生の登録。is_deleted は登録時は必ず false なので直接書いている -->
+  <insert id="registerStudent">
+    INSERT INTO students
+      (id, name, kana_name, nickname, email, area, age, gender, remark, is_deleted)
+    VALUES
+      (#{id}, #{name}, #{kanaName}, #{nickname}, #{email}, #{area}, #{age}, #{gender},
+       #{remark}, false)
+  </insert>
+
+  <!-- 受講生のコース情報の登録 -->
+  <insert id="registerStudentCourse">
+    INSERT INTO students_courses
+      (id, student_id, course_name, start_date, end_date)
+    VALUES
+      (#{id}, #{studentId}, #{courseName}, #{startDate}, #{endDate})
+  </insert>
+
+  <!-- 受講生の検索。該当なしの場合はnullが返る -->
+  <select id="searchStudent" resultType="com.raisetech.studentmanagement.model.Student">
+    SELECT * FROM students WHERE id = #{id}
+  </select>
+
+  <!-- 受講生IDに紐づくコース情報の検索 -->
+  <select id="searchStudentCourses"
+          resultType="com.raisetech.studentmanagement.model.StudentCourse">
+    SELECT * FROM students_courses WHERE student_id = #{studentId}
+  </select>
+
+  <!-- 受講生の更新。is_deleted も対象に含める -->
+  <update id="updateStudent">
+    UPDATE students SET
+      name = #{name}, kana_name = #{kanaName}, nickname = #{nickname},
+      email = #{email}, area = #{area}, age = #{age}, gender = #{gender},
+      remark = #{remark}, is_deleted = #{isDeleted}
+    WHERE id = #{id}
+  </update>
+
+  <!-- 受講生のコース情報の更新。コース名のみを対象とする -->
+  <update id="updateStudentCourse">
+    UPDATE students_courses SET course_name = #{courseName}
+    WHERE id = #{id}
+  </update>
+
+</mapper>
