@@ -23,6 +23,10 @@ repositories {
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-web'
 
+    // Bean Validation。@NotBlank や @Size をリクエストの検証に使う。
+    // これが無いとアノテーションを書いても黙って無視される。
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+
     // Thymeleaf。HTMLテンプレートに値を埋め込んで画面を描画する。
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter:4.1.0'

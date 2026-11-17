@@ -2,6 +2,7 @@ package com.raisetech.studentmanagement.controller;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
+import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,7 +56,7 @@ public class StudentController {
    */
   @PostMapping("/registerStudent")
   public ResponseEntity<StudentDetail> registerStudent(
-      @RequestBody StudentDetail studentDetail) {
+      @Valid @RequestBody StudentDetail studentDetail) {
     StudentDetail responseStudentDetail = service.registerStudent(studentDetail);
 
     return ResponseEntity.ok(responseStudentDetail);
@@ -68,7 +69,8 @@ public class StudentController {
    * @return 実行結果
    */
   @PostMapping("/updateStudent")
-  public ResponseEntity<String> updateStudent(@RequestBody StudentDetail studentDetail) {
+  public ResponseEntity<String> updateStudent(
+      @Valid @RequestBody StudentDetail studentDetail) {
     service.updateStudent(studentDetail);
 
     return ResponseEntity.ok("更新処理が成功しました。");
