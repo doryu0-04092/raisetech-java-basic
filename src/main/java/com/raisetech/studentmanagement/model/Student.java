@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.model;
 
+import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,8 +24,7 @@ public class Student {
 
   // 登録時はサーバーがUUIDを採番するため、@NotNull は付けられない。
   // 付けると登録リクエストが全部400になる。更新時のID必須化は別途対応（ADR-0009）。
-  @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-      message = "IDはUUID形式で指定してください")
+  @Pattern(regexp = ValidationPattern.UUID, message = "IDはUUID形式で指定してください")
   private String id;         // ID（UUID）
 
   @NotBlank(message = "名前は必須です")
