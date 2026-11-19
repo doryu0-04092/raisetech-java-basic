@@ -3,22 +3,36 @@ package com.raisetech.studentmanagement.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.QueryTimeoutException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.validation.BindingResult;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.ObjectError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.ServletWebRequest;
+import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>現時点ではサーバー側の失敗（5xx）のみを扱います。業務ルール違反（4xx）は未実装です。
+ * <p>扱うのはサーバー側の失敗（5xx）と、リクエストボディの検証違反（400）です。
+ * 業務ルール違反（4xx）は未実装です。
  *
  * <p><b>ResponseEntityExceptionHandler を継承している理由。</b>
  * Spring MVC が投げる例外（JSONの構文エラー、バリデーション違反、メソッド不一致など）は、
@@ -39,6 +53,38 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   private static final String MESSAGE_SERVER_ERROR = "サーバー内部でエラーが発生しました。";
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
+  private static final String MESSAGE_BAD_REQUEST = "リクエストの内容が正しくありません。";
+
+  /**
+   * リクエストボディの検証違反の処理です。
+   *
+   * <p>クライアントには<b>違反1件分のメッセージだけ</b>を返します。
+   * 項目名・拒否された値・違反コードは返しません。
+   * 項目名は内部のプロパティパスであり、クラス構造が外部に漏れるためです。
+   *
+   * <p>複数違反があっても1件に絞るため、<b>残りはログにのみ残します。</b>
+   * このクラスが例外を受け持つようになった結果、
+   * {@code DefaultHandlerExceptionResolver} が出していたWARNが届かなくなったため、
+   * ここで出し直しています。
+   *
+   * @param ex 発生した検証違反
+   * @param headers レスポンスヘッダー
+   * @param status 親クラスが決めたステータス（400）
+   * @param request 受け取ったリクエスト
+   * @return 400のレスポンス
+   */
+  @Override
+  protected ResponseEntity<Object> handleMethodArgumentNotValid(
+      MethodArgumentNotValidException ex, HttpHeaders headers, HttpStatusCode status,
+      WebRequest request) {
+
+    BindingResult bindingResult = ex.getBindingResult();
+    LOG.warn("リクエストの検証に失敗（{}件） {}: {}", bindingResult.getErrorCount(),
+        describeRequest(request), allViolationsForLog(bindingResult));
+
+    ProblemDetail problem = buildClientProblem(status, firstMessage(bindingResult), request);
+    return handleExceptionInternal(ex, problem, headers, status, request);
+  }
 
   /**
    * DBアクセスの失敗の処理です。
@@ -141,5 +187,99 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    */
   private String newErrorId() {
     return UUID.randomUUID().toString().substring(0, 8);
+  }
+
+  /**
+   * 検証違反のレスポンス本体を組み立てます。errorId は付けません。
+   *
+   * <p>4xxはメッセージ自体が情報になっており、クライアントがログを問い合わせる必要がないためです。
+   *
+   * @param status 返すHTTPステータス
+   * @param detail クライアントに見せる文言
+   * @param request 受け取ったリクエスト
+   * @return 組み立てたレスポンス本体
+   */
+  private ProblemDetail buildClientProblem(HttpStatusCode status, String detail,
+      WebRequest request) {
+    ProblemDetail problem = ProblemDetail.forStatus(status);
+    problem.setTitle(HttpStatus.valueOf(status.value()).getReasonPhrase());
+    problem.setDetail(detail);
+    problem.setInstance(requestUri(request));
+    problem.setProperty("timestamp", Instant.now());
+    return problem;
+  }
+
+  /**
+   * クライアントに返す1件を選びます。
+   *
+   * <p>Bean Validation は違反の順序を保証しません。素のまま先頭を取ると、
+   * 同じリクエストでも返るメッセージが変わりうるため、項目名で並べ替えて固定しています。
+   * 業務上の優先順位（この項目を先に直してほしい）は表現できていません。
+   *
+   * @param bindingResult 検証結果
+   * @return 返すメッセージ。メッセージが取れない場合は既定の文言
+   */
+  private String firstMessage(BindingResult bindingResult) {
+    Optional<String> fromField = bindingResult.getFieldErrors().stream()
+        .sorted(Comparator.comparing(FieldError::getField))
+        .map(FieldError::getDefaultMessage)
+        .filter(Objects::nonNull)
+        .findFirst();
+
+    if (fromField.isPresent()) {
+      return fromField.get();
+    }
+
+    // 項目に紐づかない違反（クラス単位の制約など）
+    return bindingResult.getGlobalErrors().stream()
+        .map(ObjectError::getDefaultMessage)
+        .filter(Objects::nonNull)
+        .findFirst()
+        .orElse(MESSAGE_BAD_REQUEST);
+  }
+
+  /**
+   * ログに出す全違反の一覧を組み立てます。
+   *
+   * <p>クライアントに返さない項目名と拒否された値も含めます。原因の特定に必要なためです。
+   * 秘匿すべき値を扱う項目が増えた場合は、ここから除外する必要があります。
+   *
+   * @param bindingResult 検証結果
+   * @return ログ用の文字列
+   */
+  private String allViolationsForLog(BindingResult bindingResult) {
+    return bindingResult.getAllErrors().stream()
+        .map(error -> error instanceof FieldError fieldError
+            ? "%s=[%s] %s".formatted(fieldError.getField(), fieldError.getRejectedValue(),
+            fieldError.getDefaultMessage())
+            : "%s %s".formatted(error.getObjectName(), error.getDefaultMessage()))
+        .collect(Collectors.joining(" / "));
+  }
+
+  /**
+   * リクエストされたパスを取り出します。
+   *
+   * @param request 受け取ったリクエスト
+   * @return パス。取得できない場合は null
+   */
+  private URI requestUri(WebRequest request) {
+    if (request instanceof ServletWebRequest servletWebRequest) {
+      return URI.create(servletWebRequest.getRequest().getRequestURI());
+    }
+    return null;
+  }
+
+  /**
+   * ログ用にメソッドとパスを組み立てます。
+   *
+   * @param request 受け取ったリクエスト
+   * @return 「POST /registerStudent」形式の文字列
+   */
+  private String describeRequest(WebRequest request) {
+    if (request instanceof ServletWebRequest servletWebRequest) {
+      HttpServletRequest raw = servletWebRequest.getRequest();
+      return raw.getMethod() + " " + raw.getRequestURI();
+    }
+    return "(不明なリクエスト)";
   }
 }

@@ -44,5 +44,6 @@
 | [0014](0014-uuid-pattern-as-constant.md) | UUIDの正規表現は定数に切り出し、カスタムアノテーションは作らない | 承認 | 2026-11-19 |
 | [0015](0015-defer-sequential-id-for-courses.md) | students_courses の主キーを連番にする案は、認証認可の実装後まで保留する | 承認 | 2026-11-19 |
 | [0016](0016-global-exception-handler-5xx.md) | 例外処理を @RestControllerAdvice に集約し、まず5xxのみを実装する | 承認 | 2026-11-19 |
+| [0017](0017-validation-message-single-in-body.md) | 検証違反はメッセージ1件のみをレスポンスに入れ、全件はログに残す | 承認 | 2026-11-19 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。
