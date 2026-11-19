@@ -31,19 +31,26 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>扱うのはサーバー側の失敗（5xx）と、リクエストボディの検証違反（400）です。
+ * <p>扱うのは<b>DBアクセスの失敗</b>と、<b>リクエストボディの検証違反（400）</b>です。
  * 業務ルール違反（4xx）は未実装です。
  *
+ * <p><b>想定外の例外（NPEなど）は意図的に受けていません。</b>
+ * 書き忘れではなく、実測して不要と判断した結果です（ADR-0018）。
+ * ハンドラを置かなくてもSpring Bootの既定の経路が500を返し、内部情報も漏れず、
+ * Tomcatがスタックトレース全体を ERROR で出力します。
+ *
  * <p><b>ResponseEntityExceptionHandler を継承している理由。</b>
- * Spring MVC が投げる例外（JSONの構文エラー、バリデーション違反、メソッド不一致など）は、
- * 親クラスが個別に受け持って正しい4xxに変換します。
- * 継承せずに {@code @ExceptionHandler(Exception.class)} だけを置くと、
+ * {@code handleMethodArgumentNotValid} を上書きするためです。
+ * 親クラスは Spring MVC が投げる例外（JSONの構文エラー、メソッド不一致など）を
+ * 個別に受け持って正しい4xxに変換します。
+ * 将来 {@code @ExceptionHandler(Exception.class)} を置く場合、この継承が無いと
  * それらも全部500に化けます。コントローラーのアドバイスは
  * {@code DefaultHandlerExceptionResolver} より先に動くためです。
  *
  * <p><b>レスポンス形式。</b>
  * RFC 9457 の {@code ProblemDetail} を使います。Content-Type は {@code application/problem+json}。
- * 親クラスが4xxに対して返す形式と同じになるよう、5xx側も揃えています。
+ * ただし想定外の500だけは既定の経路に任せているため {@code application/json} の別形式になります。
+ * 形式の混在はADR-0018で許容した代償です。
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -109,23 +116,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     LOG.error("[{}] DBアクセスに失敗 {} {}",
         errorId, request.getMethod(), request.getRequestURI(), e);
-    return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId, request);
-  }
-
-  /**
-   * 想定していない例外すべての処理です。最後の砦になります。
-   * ここに到達するものは原則としてバグなので、ログを見て修正する対象になります。
-   *
-   * @param e 発生した例外
-   * @param request 受け取ったリクエスト
-   * @return 500のレスポンス
-   */
-  @ExceptionHandler(Exception.class)
-  public ProblemDetail handleUnexpected(Exception e, HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.error("[{}] 予期しないエラー {} {}",
-        errorId, request.getMethod(), request.getRequestURI(), e);
-
     return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId, request);
   }
 
