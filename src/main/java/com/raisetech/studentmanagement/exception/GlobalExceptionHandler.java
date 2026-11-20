@@ -122,10 +122,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   /**
    * 接続不能・タイムアウトが原因かどうかを、原因チェーンを辿って判定します。
    *
-   * <p>型での振り分けができません。MyBatisは例外を {@code MyBatisSystemException} で包むため、
-   * {@code @ExceptionHandler(DataAccessResourceFailureException.class)} に一致しません。
-   * Springは例外自身の型で一致するハンドラが見つかると原因チェーンを辿らないため、
-   * 包まれた中身は自分で調べる必要があります。
+   * <p><b>Spring自身も原因チェーンを辿ります。</b>
+   * {@code @ExceptionHandler} の型一致は、まず例外自身の型で探し、見つからなければ
+   * 原因（{@code getCause}）を再帰的に探す2段構えです。そのため
+   * {@code @ExceptionHandler(DataAccessResourceFailureException.class)} を<b>単独で</b>置けば、
+   * {@code MyBatisSystemException} に包まれていても一致します（実測済み。引数には原因側が渡る）。
+   *
+   * <p><b>それでも自分で辿っている理由。</b>
+   * 原因経由の一致は「より広い型のハンドラが1つも無いこと」に依存します。
+   * このクラスは {@code DataAccessException}（広い型）のハンドラを持つため、
+   * 例外自身の型で先に一致してしまい、包まれた中身は見られません。
+   * 一意制約違反を409に振り分けるには広い型のハンドラが今後も必要であり、
+   * 狭い型のハンドラに頼る形にすると、広い型を足した時点で
+   * <b>コンパイルも警告もログも出さずに効かなくなります。</b>
+   * 自分で辿る形にしておけば、ハンドラ構成の変化で壊れません。詳細はADR-0019。
    *
    * @param e 判定対象の例外
    * @return 接続不能またはタイムアウトが原因なら true

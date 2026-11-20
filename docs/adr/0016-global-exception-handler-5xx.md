@@ -1,6 +1,6 @@
 # ADR-0016: 例外処理を @RestControllerAdvice に集約し、まず5xxのみを実装する
 
-- **ステータス**: 一部置換（ADR-0018 により。catch-all の削除と形式混在の許容が変更点。503の振り分け・継承の必須性・ProblemDetail の採用は有効）
+- **ステータス**: 一部置換（ADR-0018, ADR-0019 により。catch-all の削除・形式混在の許容・原因チェーンに関する理由記述が変更点。503の振り分け・継承の必須性・ProblemDetail の採用は有効）
 - **日付**: 2026-11-19
 - **関連**: ADR-0006, ADR-0009, ADR-0013
 
@@ -84,6 +84,13 @@ org.mybatis.spring.MyBatisSystemException
 
 `@ExceptionHandler(DataAccessResourceFailureException.class)` を置いても**一致しない。**
 `MyBatisSystemException` は `UncategorizedDataAccessException` の系列であり、別の枝にある。
+
+> **※ 訂正（ADR-0019）。上の2行および直前の見出しは誤り。**
+> 狭い型のハンドラを**単独で**置けば、`MyBatisSystemException` に包まれていても
+> 原因チェーン経由で一致する（実測で503を確認）。
+> Springの型一致は「①例外自身の型 → 見つからなければ ②原因を再帰的に」の2段構え。
+> 真因は下の段落のとおり、**広い型のハンドラを併記したこと**である。
+> なお原因経由で一致した場合、ハンドラの引数には原因側の例外が渡る。
 
 さらに **Springは例外自身の型で一致するハンドラが見つかると、原因チェーンを辿らない。**
 `DataAccessException` のハンドラが先に一致するため、包まれた中身は見られない。
