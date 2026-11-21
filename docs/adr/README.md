@@ -50,5 +50,7 @@
 | [0017](0017-validation-message-single-in-body.md) | 検証違反はメッセージ1件のみをレスポンスに入れ、全件はログに残す | 承認 | 2026-11-19 |
 | [0018](0018-remove-catch-all-exception-handler.md) | 想定外の例外を拾う catch-all ハンドラを削除し、503の振り分けだけを残す | 承認 | 2026-11-20 |
 | [0019](0019-exception-handler-matches-nested-causes.md) | @ExceptionHandler の型一致は原因チェーンにも及ぶ。ADR-0016 の理由記述を訂正する | 承認 | 2026-11-21 |
+| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 承認 | 2026-11-22 |
+| [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | **提案** | 2026-11-22 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。
