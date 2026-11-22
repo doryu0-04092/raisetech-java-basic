@@ -156,6 +156,14 @@ public class StudentService {
    * {@code isDeleted} を true にする更新は成立します。削除済みにした後は
    * 復活もできません（ADR-0020 Q18）。
    *
+   * <p><b>送られなかった項目は現在値が維持されます。</b>
+   * 判定はSQLの {@code COALESCE} が行い、ここには分岐がありません（ADR-0009 案C）。
+   * 挙動は全置換（PUT）ではなく部分更新（PATCH）に相当します。
+   * URLを {@code PATCH /student/{id}} に変える案は ADR-0022 にあります。
+   *
+   * <p><b>{@code age} を未入力に戻すことはできません。</b>
+   * {@code COALESCE} が現在値を維持するためです（ADR-0009 の注意点。受け入れ済み）。
+   *
    * @param studentDetail 受講生詳細
    * @throws StudentIdMismatchException リクエスト内で受講生IDが食い違っている場合
    * @throws DuplicateEmailException そのメールアドレスが他の受講生に使われている場合
@@ -163,7 +171,6 @@ public class StudentService {
    * @throws StudentCourseNotFoundException 更新対象のコース情報がその受講生のものとして
    *     存在しない場合
    */
-  // TODO 項目が欠けたJSONを弾いていない。送られなかった項目の値が消える（ADR-0009 案C）
   @Transactional
   public void updateStudent(StudentDetail studentDetail) {
     Student student = studentDetail.getStudent();

@@ -117,10 +117,19 @@ public interface StudentRepository {
    * {@code is_deleted} を false から true にする更新は成立します。一度 true になった行は
    * 以後どの更新も0件になり、復活もできません（ADR-0020 Q18）。
    *
+   * <p><b>送られなかった項目は現在値を維持します。</b>
+   * SQLの {@code COALESCE(#{col}, col)} が「NULLなら更新前の値」を返すためです
+   * （ADR-0009 案C）。これが無いと、項目を省略したJSONで値が NULL に上書きされ、
+   * しかも200が返るため消えたことが伝わりません。
+   *
+   * <p>対象は {@code nickname} / {@code area} / {@code age} / {@code gender} /
+   * {@code remark} / {@code is_deleted} の6つです。
+   * {@code name} / {@code kana_name} / {@code email} は {@code @NotBlank} があるため
+   * NULL が届かず、{@code COALESCE} を付けても死んでしまうので付けていません。
+   *
    * @param student 受講生
    * @return 更新した件数。0または1
    */
-  // TODO 全カラムを上書きするため、項目が欠けたJSONを送ると値が消える（ADR-0009）
   int updateStudent(Student student);
 
   /**

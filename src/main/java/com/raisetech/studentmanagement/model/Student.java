@@ -16,6 +16,11 @@ import lombok.Setter;
  *
  * <p>制約は値の「形」だけを見ています。省略されたかどうかは @NotBlank が付いた項目のみ検査します。
  * null を渡した場合、@Size や @Pattern は何も言わずに通すためです。
+ *
+ * <p><b>更新時に省略された項目は、SQLの {@code COALESCE} が現在値を維持します</b>
+ * （ADR-0009 案C）。対象は {@code nickname} / {@code area} / {@code age} /
+ * {@code gender} / {@code remark} / {@code isDeleted} の6つです。
+ * {@code @NotBlank} が付いた項目は省略できないため対象外です。
  */
 // @NoArgsConstructor ← 他にコンストラクタが無い間は自動生成されるので省略可
 @Getter
@@ -43,7 +48,9 @@ public class Student {
   //   1. @Email は空文字を正常と判定する（仕様。null と空文字は検証対象外）
   //   2. DBが NOT NULL なので、省略すると500になっていた。これが400に変わる
   //
-  // 他の項目と違い、省略を許さない。ADR-0009 の案C（COALESCE）の対象外になる。
+  // 他の項目と違い、省略を許さない。そのため COALESCE の対象外になる。
+  // ADR-0009 は email を案C（COALESCE）に割り当てていたが、ADR-0020 Q13 で必須にしたため
+  // 案D（検証で弾く）に変わった。両方付けると COALESCE に NULL が届かず死ぬ。
   @NotBlank(message = "メールアドレスは必須です")
   @Email(message = "メールアドレスの形式が正しくありません")
   @Size(max = 255, message = "メールアドレスは255文字以内で指定してください")
@@ -64,7 +71,9 @@ public class Student {
   @Size(max = 255, message = "備考は255文字以内で指定してください")
   private String remark;     // 備考
 
-  // 制約なし。省略時の扱いは ADR-0009 の案C（COALESCE）で決める。
+  // 制約なし。省略時はSQLの COALESCE が現在のキャンセル状態を維持する（ADR-0009 案C）。
+  // 省略で false になる作りにすると、更新のたびに削除済みが復活する事故が起きる。
+  // 段階3で WHERE に AND is_deleted = false を入れたため、現在は二重に塞がっている。
   // boolean にするとゲッターが isDeleted() になり、JacksonのJSONキーが deleted に変わる。
   // Boolean なら getIsDeleted() になり、MyBatisともJacksonとも名前が一致する。
   private Boolean isDeleted; // キャンセルフラグ（論理削除）

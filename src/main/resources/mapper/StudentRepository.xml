@@ -81,12 +81,38 @@
   <!-- 受講生の更新。is_deleted も対象に含める。
        WHERE が見るのは更新前の行の状態なので、論理削除そのものは通る（false → true）。
        一度 true になった行は以後どの更新も0件になり、更新も復活もできない
-       （ADR-0020 Q18・Q19）。復活を禁じる条件がSQLに入っている形。 -->
+       （ADR-0020 Q18・Q19）。復活を禁じる条件がSQLに入っている形。
+
+       COALESCE(#{col}, col) は「送られていなければ現在値を維持」を意味する
+       （ADR-0009 案C）。COALESCE は最初のNULLでない引数を返す標準SQL関数で、
+       UPDATE文の右辺は更新前の値を読むため、第2引数が現在値になる。
+
+       これが無いと、項目を省略したJSONを送ると NULL で上書きされて値が消える。
+       200が返るため、消えたことがクライアントにも伝わらない。
+       ADR-0009 には実害の記録がある（受講生2件の4項目を消失させた）。
+
+       COALESCE を入れていないカラムは、省略できない項目である。
+         name / kana_name / email  @NotBlank があるため NULL が届かない
+         id                        WHERE で使う
+
+       同じカラムに @NotBlank と COALESCE の両方を付けると COALESCE が死ぬ。
+       検証で先に弾かれ、NULL が SQL まで届かないため。
+
+       副作用: age を NULL に戻せない。COALESCE が現在値を維持するため、
+       一度入れた年齢を「未入力」に戻す手段が無い（ADR-0009 の注意点。受け入れた）。
+       文字列は空文字が NULL でないため COALESCE を通り、'' として保存される。
+       ただし '' と NULL は別の状態である。 -->
   <update id="updateStudent">
     UPDATE students SET
-      name = #{name}, kana_name = #{kanaName}, nickname = #{nickname},
-      email = #{email}, area = #{area}, age = #{age}, gender = #{gender},
-      remark = #{remark}, is_deleted = #{isDeleted}
+      name       = #{name},
+      kana_name  = #{kanaName},
+      email      = #{email},
+      nickname   = COALESCE(#{nickname},  nickname),
+      area       = COALESCE(#{area},      area),
+      age        = COALESCE(#{age},       age),
+      gender     = COALESCE(#{gender},    gender),
+      remark     = COALESCE(#{remark},    remark),
+      is_deleted = COALESCE(#{isDeleted}, is_deleted)
     WHERE id = #{id} AND is_deleted = false
   </update>
 
