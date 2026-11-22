@@ -505,6 +505,122 @@ isDeleted を送る（登録時）  → 同上 → 出ない
 Q7の6項目はクラスにフィールドが存在するため「未知」にならない。
 **ADR-0021（クラス分割）で6項目が未知側に移り、自動的に警告対象になる。**
 
+#### 実装結果（2026-11-23・段階7）
+
+**実装したもの**
+
+| ファイル | 役割 |
+|---|---|
+| `web/UnknownPropertyRecorder` | 未知項目名をリクエスト属性に記録する |
+| `web/IgnoredFieldsResponseAdvice` | ヘッダーとWARNログに出す |
+| `web/JacksonConfig` | ハンドラーをビルダーに登録する |
+
+**Jacksonのフック選択（ADR-0020時点では未計測だった）**
+
+```
+A. 各クラスに @JsonAnySetter         3クラスに書く。後から足すと書き忘れる
+B. DeserializationProblemHandler     登録1箇所。将来のクラスも自動対象  ← 採用
+```
+
+Bで動いた。`FAIL_ON_UNKNOWN_PROPERTIES` が無効（Spring Bootの既定）でも
+ハンドラーは呼ばれる。Jacksonが「ハンドラーに相談 → 誰も処理しなければFAIL設定を見る」
+という順で動くためで、設定変更は不要だった。
+
+**Spring Boot 4 固有の事情**
+
+Jackson 3（`tools.jackson`）になり、`ObjectMapper` が不変になった。
+既存インスタンスに後から足せないため、ビルダーの段階で登録する。
+使うインターフェースは `JsonMapperBuilderCustomizer` であり、
+Jackson 2 時代の `Jackson2ObjectMapperBuilderCustomizer` とは別物である。
+
+**実測**
+
+| 送ったもの | 結果 |
+|---|---|
+| `nickName` | 200 + `X-Ignored-Fields: nickName` + WARN |
+| 未知項目5種（入れ子2種を含む） | 6件すべてヘッダーに出た |
+| `remarks`（正しくは `remark`） | 200 + ヘッダー。現実的な打ち間違いを捕まえた |
+| 項目名に `\u000d\u000a` を仕込む | **ヘッダーから除外。`X-Evil` は作られなかった** |
+| 検証エラー（コース0件）+ 未知項目 | 400 + ヘッダーの両方が出た |
+| `updateStudent`（本文が文字列） | 200 + ヘッダー。本文は変わらず |
+| `GET` | ヘッダーは付かない |
+
+#### 比較: プロパティ1行で済ませた場合（実測）
+
+```
+spring.jackson.deserialization.fail-on-unknown-properties=true
+```
+
+```
+POST /registerStudent  {"nickName":"p", ...}
+  HTTP/1.1 400
+  {"detail":"Failed to read request","instance":"/registerStudent",
+   "status":400,"title":"Bad Request"}
+  ログ: 0件
+```
+
+**3つの選択肢のうち、項目名を伝えるのは独自実装だけだった。**
+
+| 方式 | 応答 | 項目名が分かるか | ログ |
+|---|---|---|---|
+| 既定（何もしない） | 200 | **分からない** | 0件 |
+| プロパティ1行 | 400「Failed to read request」 | **分からない** | 0件 |
+| 独自実装（採用） | 200 + ヘッダー | **分かる** | WARN |
+
+`fail-on-unknown-properties` は**どの項目が原因かを言わない。**
+拒否しても調査の手がかりが増えないため、Q22の判断（200で無視）を変える理由にならない。
+
+#### 穴の実測と、そこで見つかった食い違い
+
+Q7の6フィールドを全部偽の値で送って計測した。
+
+```
+送信  student.id = 11111111-...        → 応答 cef9410e-...（上書き）
+送信  studentCourses[].id = 22222222-...→ 応答 d3327bfa-...（上書き）
+送信  studentCourses[].studentId = 3333-→ 応答 親のID（上書き）
+送信  startDate = 2000-01-01           → 応答 2026-11-23（上書き）
+送信  endDate   = 2000-12-31           → 応答 2027-11-23（上書き）
+送信  isDeleted = true                 → 応答 true    ← DBは false
+```
+
+**`X-Ignored-Fields` には1件も出なかった。** 予告どおりの穴であり、
+6項目はクラスにフィールドが存在するため「未知」にならない。
+
+**ただし `isDeleted` だけ、レスポンスとDBが食い違っていた。**
+
+```
+DB            is_deleted = 0   登録SQLが false を直書きしている
+レスポンス     isDeleted: true  サービス層が上書きしていなかった
+```
+
+`registerStudent` は受け取った `StudentDetail` をそのまま返す。
+`id` は `setId` で上書きされるが、`isDeleted` は誰も触っていなかった。
+**レスポンスだけがクライアントの値を映していた。**
+
+> 本ADRには「SQLが `false` を直書きしているため静かに `false` で登録される」と書いた。
+> DBについては正しいが、**レスポンスについては誤りだった。**
+
+`StudentService.registerStudent` に `student.setIsDeleted(false)` を入れて直した。
+再計測で6項目すべて、レスポンスとDBが一致した。
+
+**「無視は構造ではなく約束である」という本ADRの指摘が、実際に外れていた箇所である。**
+約束は6項目のうち5項目でしか守られていなかった。
+
+#### 自動テストは書けなかった
+
+本ADRは「6フィールドが無視されることを確認するテストを書く」としていた。
+**書けていない。** 理由は環境側にある。
+
+```
+src/test/            存在しない（テストが1本も無い）
+build.gradle         JUnit 6 の宣言はあるが spring-boot-starter-test が無い
+                     → MockMvc も @SpringBootTest も使えない
+```
+
+段階7で行ったのはcurlによる手動計測であり、**回帰を防ぐ仕組みにはなっていない。**
+テストの導入は動画38・39の範囲なので、そこで入れる。
+それまでは「無視」は約束のままである。
+
 ---
 
 ## 3. 子要素（コース）の扱い
@@ -1144,8 +1260,12 @@ Q11で0件を不正な状態と決めたため、テストする対象ではな�
 - 自作例外クラス（Q20）
 - `handleHandlerMethodValidationException`（Q1。パス変数の検証用）
 - 未知フィールドのログ出力 + `X-Ignored-Fields` ヘッダー（Q22）
+  — **2026-11-23 実装済み。** `web/UnknownPropertyRecorder`・
+  `web/IgnoredFieldsResponseAdvice`・`web/JacksonConfig` の3クラス
 - V3マイグレーション: `DATE` 化 + `NOT NULL` + `email_key` 生成列と UNIQUE
 - Q7の6フィールドが無視されることを確認するテスト
+  — **未実施。** `src/test` が無く `spring-boot-starter-test` も未導入のため、
+  段階7では手動計測のみ。動画38・39で入れる
 
 ### 変更するもの
 
@@ -1159,6 +1279,7 @@ Q11で0件を不正な状態と決めたため、テストする対象ではな�
 | `StudentCourse.java` | `LocalDateTime` → `LocalDate` |
 | `GlobalExceptionHandler` | 新しいハンドラ。`buildProblem` / `buildClientProblem` の統一 |
 | `StudentController` | パス変数のUUID検証 |
+| `StudentService` | `registerStudent` に `setIsDeleted(false)`。段階7の実測で見つけた不一致の修正 |
 | `testdata.sql` | 上記のとおり |
 
 ### レスポンス形式の変更（契約変更）
@@ -1188,9 +1309,20 @@ Q11で0件を不正な状態と決めたため、テストする対象ではな�
 
 ## 残る課題
 
-- **Q22の実装方式が未確定。** Jacksonで未知項目を捕まえるフックは2通りあり、
-  どちらが素直に動くかは実測で確認する
-- **Q7の「無視」は構造ではなく約束のまま。** ADR-0021 で構造化する
+- ~~**Q22の実装方式が未確定。** Jacksonで未知項目を捕まえるフックは2通りあり、
+  どちらが素直に動くかは実測で確認する~~ → **段階7で確認済み。**
+  `DeserializationProblemHandler` を1個登録する方式で動いた
+  （`FAIL_ON_UNKNOWN_PROPERTIES` が無効でも呼ばれる）
+- **Q7の「無視」は構造ではなく約束のまま。** ADR-0021 で構造化する。
+  段階7の実測で、6項目のうち `isDeleted` だけ約束が守られていなかった
+  （DBは false・レスポンスは送られた値）。その場で直したが、
+  **同じ見落としを防ぐ仕組みは無い**
+- **Q7の自動テストが書けていない。** `src/test` が空で `spring-boot-starter-test` も無く、
+  MockMvc が使えない。段階7はcurlによる手動計測で、回帰は防げていない。
+  テスト導入は動画38・39の範囲
+- **`X-Ignored-Fields` を読むクライアントが存在しない。** 開発時にPostmanで見える価値はあるが、
+  本番で自動的に活用される経路は無い。独自ヘッダーである以上、
+  読む側を作らない限り価値は開発時に限られる
 - **Q8はIDORを解消しない。** 認証実装までADR-0010の課題は残る
 - **`@Pattern` の非対称**（形式不正なIDだけ400になる）を承知で残した
 - ~~`HandlerMethodValidationException` のハンドラ追加後、メッセージ取り出しが

@@ -67,6 +67,12 @@ public class StudentService {
     verifyEmailIsNotTaken(student.getEmail(), null);
 
     student.setId(UUID.randomUUID().toString());
+
+    // 登録SQLは is_deleted に false を直書きしている（クライアントの値は使わない）。
+    // ここで同じ値を入れておかないと、レスポンスだけが送られた値を映す。
+    // 段階7の実測で、isDeleted:true を送るとDBは false・レスポンスは true という
+    // 食い違いが出ていた（ADR-0020 Q7）。
+    student.setIsDeleted(false);
     repository.registerStudent(student);
 
     // @NotEmpty（StudentDetail）があるため、API経由では null が来ない。
