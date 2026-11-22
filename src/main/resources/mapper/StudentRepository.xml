@@ -68,10 +68,17 @@
     WHERE id = #{id} AND is_deleted = false
   </update>
 
-  <!-- 受講生のコース情報の更新。コース名のみを対象とする -->
+  <!-- 受講生のコース情報の更新。コース名のみを対象とする。
+       student_id を条件に入れている（ADR-0020 Q8・Q10）。
+       これが無いと、id だけで行を特定するため他人のコースIDを送れば書き換わっていた。
+       他人のコースと存在しないコースはどちらも0件になり、呼び出し側から区別できない。
+       区別して返すと「そのコースは存在するが他人のものだ」と伝えてしまう。
+
+       student_id は呼び出し元が親の student.id で埋めた値を使う。
+       クライアントが送ってきた値をそのまま使うわけではない（StudentService 参照）。 -->
   <update id="updateStudentCourse">
     UPDATE students_courses SET course_name = #{courseName}
-    WHERE id = #{id}
+    WHERE id = #{id} AND student_id = #{studentId}
   </update>
 
 </mapper>

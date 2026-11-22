@@ -1,6 +1,8 @@
 package com.raisetech.studentmanagement.service;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
+import com.raisetech.studentmanagement.exception.StudentIdMismatchException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
@@ -115,11 +117,28 @@ public class StudentService {
    * 受講生詳細の更新を行います。 受講生と受講生コース情報をそれぞれ更新します。
    * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
-   * <p>更新件数が0件のときは例外を投げます。次の3つがすべてここに入り、404になります。
+   * <p><b>処理の順序に意味があります。</b>
+   * <ol>
+   *   <li>リクエスト内部の矛盾を検査する（DBに触らずに分かる。400）</li>
+   *   <li>受講生を更新する（0件なら404）</li>
+   *   <li>コース情報を更新する（0件なら404）</li>
+   * </ol>
+   * 検査を先に全件回すのは、DBを1行も書き換える前に矛盾を弾くためです。
+   * ADR-0020 Q8 のコード例は検査と更新を同じループに入れていますが、
+   * その形だと先頭のコースを更新した後で2件目の矛盾に気づきます。
+   * ロールバックが効くので結果は同じですが、無駄な往復が起きます。
+   *
+   * <p>受講生の更新が0件のときは次の3つがここに入り、404になります。
    * <ul>
    *   <li>存在しないIDを送った（ADR-0020 Q4）</li>
    *   <li>IDを送っていない。{@code WHERE id = NULL} になる（ADR-0020 Q6）</li>
    *   <li>削除済みの受講生を指定した（ADR-0020 Q19）</li>
+   * </ul>
+   *
+   * <p>コースの更新が0件のときは次の2つがここに入り、やはり404になります。
+   * <ul>
+   *   <li>他人のコースIDを送った（ADR-0020 Q8）</li>
+   *   <li>存在しないコースIDを送った（ADR-0020 Q10）</li>
    * </ul>
    *
    * <p><b>論理削除の操作自体はここを通ります。</b> SQLの条件が見るのは更新前の状態なので、
@@ -127,20 +146,66 @@ public class StudentService {
    * 復活もできません（ADR-0020 Q18）。
    *
    * @param studentDetail 受講生詳細
+   * @throws StudentIdMismatchException リクエスト内で受講生IDが食い違っている場合
    * @throws StudentNotFoundException 更新対象の受講生がいない場合（削除済みを含む）
+   * @throws StudentCourseNotFoundException 更新対象のコース情報がその受講生のものとして
+   *     存在しない場合
    */
   // TODO 項目が欠けたJSONを弾いていない。送られなかった項目の値が消える（ADR-0009 案C）
   @Transactional
   public void updateStudent(StudentDetail studentDetail) {
     Student student = studentDetail.getStudent();
+    List<StudentCourse> studentCourses = studentDetail.getStudentCourses();
+
+    verifyCoursesBelongTo(studentCourses, student.getId());
+
     if (repository.updateStudent(student) == 0) {
       throw new StudentNotFoundException(student.getId());
     }
 
-    if (studentDetail.getStudentCourses() == null) {
+    if (studentCourses == null) {
       return;
     }
 
-    studentDetail.getStudentCourses().forEach(repository::updateStudentCourse);
+    for (StudentCourse studentCourse : studentCourses) {
+      studentCourse.setStudentId(student.getId());
+      if (repository.updateStudentCourse(studentCourse) == 0) {
+        throw new StudentCourseNotFoundException(studentCourse.getId(), student.getId());
+      }
+    }
+  }
+
+  /**
+   * コース情報の {@code studentId} が親の受講生IDと食い違っていないかを検査します。
+   *
+   * <p><b>DBを見ずに分かる矛盾だけを扱います。</b>
+   * そのコースが実在するかどうかはここでは判定しません（SQLの更新件数で分かります）。
+   *
+   * <p>{@code studentId} が送られてこなかった場合は矛盾ではないため通します。
+   * 呼び出し元が親のIDで埋めます。登録時にサーバーが採番する項目なので、
+   * クライアントが知らなくても正常です（ADR-0020 Q7）。
+   *
+   * <p><b>親の {@code student.id} が null の場合は検査しません。</b>
+   * 検査すると、コース側に {@code studentId} が入っていれば400、入っていなければ404となり、
+   * IDを省略したときの応答が無関係な項目に左右されます。ADR-0020 Q6 は
+   * 「IDの省略は404」と決めているため、そちらに寄せます。
+   * 本来400が正しいという点はQ6自身に記録済みで、ADR-0021 で {@code id} を
+   * パス変数に移したときに400へ変わります。
+   *
+   * @param studentCourses 受講生のコース情報。null可
+   * @param studentId 親の受講生ID。null の場合は検査せず通す
+   * @throws StudentIdMismatchException 食い違いが1件でもあった場合
+   */
+  private void verifyCoursesBelongTo(List<StudentCourse> studentCourses, String studentId) {
+    if (studentCourses == null || studentId == null) {
+      return;
+    }
+
+    for (StudentCourse studentCourse : studentCourses) {
+      String sentStudentId = studentCourse.getStudentId();
+      if (sentStudentId != null && !sentStudentId.equals(studentId)) {
+        throw new StudentIdMismatchException(studentCourse.getId(), studentId, sentStudentId);
+      }
+    }
   }
 }

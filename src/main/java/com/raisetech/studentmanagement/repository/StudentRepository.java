@@ -102,7 +102,23 @@ public interface StudentRepository {
    * 受講生のコース情報の更新を行います。
    * コース名のみを対象とします。
    *
+   * <p><b>{@code id} と {@code studentId} の両方で行を特定します。</b>
+   * {@code id} だけで特定していたため、他人のコースIDを送れば書き換えられる状態でした
+   * （ADR-0020 Q8）。
+   *
+   * <p><b>更新件数を返します。</b> 0件になるのは次の2つで、どちらも404として扱います。
+   * <ul>
+   *   <li>そのコースIDが他人のものだった（ADR-0020 Q8）</li>
+   *   <li>そのコースIDが存在しなかった（ADR-0020 Q10）</li>
+   * </ul>
+   * <b>2つを区別しないのは意図的です。</b> 区別して返すと
+   * 「そのコースは存在するが他人のものだ」という事実を伝えてしまいます。
+   *
+   * <p>{@code studentCourse.studentId} には、呼び出し元が親の {@code student.id} を
+   * 入れてから渡します。クライアントが送ってきた値をそのまま使うわけではありません。
+   *
    * @param studentCourse 受講生のコース情報
+   * @return 更新した件数。0または1
    */
-  void updateStudentCourse(StudentCourse studentCourse);
+  int updateStudentCourse(StudentCourse studentCourse);
 }

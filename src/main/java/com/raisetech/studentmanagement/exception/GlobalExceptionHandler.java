@@ -31,11 +31,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>扱うのは次の3つです。
+ * <p>扱うのは次の5つです。
  * <ul>
  *   <li><b>DBアクセスの失敗</b>（500 / 503）</li>
  *   <li><b>リクエストボディの検証違反</b>（400）</li>
  *   <li><b>対象の受講生が存在しない</b>（404）</li>
+ *   <li><b>対象のコース情報がその受講生のものとして存在しない</b>（404）</li>
+ *   <li><b>リクエスト内で受講生IDが食い違っている</b>（400）</li>
  * </ul>
  * 残りの業務ルール違反（409など）は未実装です。
  *
@@ -67,6 +69,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
   private static final String MESSAGE_BAD_REQUEST = "リクエストの内容が正しくありません。";
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
+  private static final String MESSAGE_COURSE_NOT_FOUND =
+      "指定されたコース情報が、その受講生のものとして見つかりません。";
+  private static final String MESSAGE_ID_MISMATCH =
+      "リクエスト内の受講生IDが一致していません。";
 
   /**
    * リクエストボディの検証違反の処理です。
@@ -129,6 +135,59 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         errorId, request.getMethod(), request.getRequestURI(), e.getStudentId());
 
     return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_STUDENT_NOT_FOUND, errorId,
+        request.getRequestURI());
+  }
+
+  /**
+   * 指定されたコース情報が、その受講生のものとして存在しない場合の処理です。
+   *
+   * <p>ログレベルは<b>INFO</b>です。{@code handleStudentNotFound} と同じ理由で、
+   * サーバーの異常ではないためWARNには当てません。
+   *
+   * <p><b>コースIDも受講生IDもレスポンスに含めていません。</b>
+   * 含めると、存在しないIDと他人のIDをクライアント側で見分けられてしまいます。
+   * 404に統一する意味が失われるため、ログだけに出します（ADR-0020 Q8）。
+   *
+   * @param e 発生した例外
+   * @param request 受け取ったリクエスト
+   * @return 404のレスポンス
+   */
+  @ExceptionHandler(StudentCourseNotFoundException.class)
+  public ProblemDetail handleStudentCourseNotFound(StudentCourseNotFoundException e,
+      HttpServletRequest request) {
+    String errorId = newErrorId();
+    LOG.info("[{}] 該当するコース情報なし {} {} courseId={} studentId={}",
+        errorId, request.getMethod(), request.getRequestURI(), e.getCourseId(),
+        e.getStudentId());
+
+    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_COURSE_NOT_FOUND, errorId,
+        request.getRequestURI());
+  }
+
+  /**
+   * リクエスト内で受講生IDが食い違っている場合の処理です。
+   *
+   * <p>ログレベルは<b>WARN</b>です。400は「リクエストを作った側に直すべきものがある」
+   * ことを意味し、見た人が対応すべきものに当たるためです。
+   * 検証違反（{@code handleMethodArgumentNotValid}）と同じ基準です。
+   *
+   * <p><b>IDの値はレスポンスに含めていません。</b>
+   * 検証を通っていないクライアント入力のためです（ADR-0020 Q1と同じ理由）。
+   * どの項目が食い違っていたかは文言で伝わるため、値は不要です。
+   *
+   * @param e 発生した例外
+   * @param request 受け取ったリクエスト
+   * @return 400のレスポンス
+   */
+  @ExceptionHandler(StudentIdMismatchException.class)
+  public ProblemDetail handleStudentIdMismatch(StudentIdMismatchException e,
+      HttpServletRequest request) {
+    String errorId = newErrorId();
+    LOG.warn("[{}] リクエスト内で受講生IDが食い違っている {} {} courseId={} expected={} actual={}",
+        errorId, request.getMethod(), request.getRequestURI(), e.getCourseId(),
+        e.getExpectedStudentId(), e.getActualStudentId());
+
+    return buildProblem(HttpStatus.BAD_REQUEST, MESSAGE_ID_MISMATCH, errorId,
         request.getRequestURI());
   }
 
