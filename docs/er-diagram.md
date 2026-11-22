@@ -30,14 +30,15 @@ erDiagram
         VARCHAR(10)  gender       "性別"
         VARCHAR(255) remark       "備考"
         BOOLEAN      is_deleted   "削除フラグ（論理削除）"
+        VARCHAR(300) email_key UK "一意判定用の生成列。削除済みはIDを混ぜる"
     }
 
     students_courses {
         VARCHAR(36)  id          PK "ID"
         VARCHAR(36)  student_id  FK "受講生情報のID"
         VARCHAR(100) course_name    "コース名"
-        DATETIME     start_date     "受講開始日"
-        DATETIME     end_date       "受講修了予定日"
+        DATE         start_date     "受講開始日"
+        DATE         end_date       "受講修了予定日"
     }
 ```
 

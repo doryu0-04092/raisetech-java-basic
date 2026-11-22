@@ -4,7 +4,7 @@ import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -28,6 +28,6 @@ public class StudentCourse {
   @Size(max = 100, message = "コース名は100文字以内で指定してください")
   private String courseName;        // コース名
 
-  private LocalDateTime startDate;  // 受講開始日
-  private LocalDateTime endDate;    // 受講修了予定日
+  private LocalDate startDate;      // 受講開始日（日付のみ。時刻は持たない）
+  private LocalDate endDate;        // 受講修了予定日（日付のみ。時刻は持たない）
 }

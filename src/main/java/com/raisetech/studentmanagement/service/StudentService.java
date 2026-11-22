@@ -4,7 +4,7 @@ import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -55,7 +55,7 @@ public class StudentService {
       return studentDetail;
     }
 
-    LocalDateTime startDate = LocalDateTime.now();
+    LocalDate startDate = LocalDate.now();
 
     for (StudentCourse studentCourse : studentDetail.getStudentCourses()) {
       initStudentCourse(studentCourse, student, startDate);
@@ -74,7 +74,7 @@ public class StudentService {
    * @param startDate コース開始日
    */
   private void initStudentCourse(StudentCourse studentCourse, Student student,
-      LocalDateTime startDate) {
+      LocalDate startDate) {
     studentCourse.setId(UUID.randomUUID().toString());
     studentCourse.setStudentId(student.getId());
     studentCourse.setStartDate(startDate);

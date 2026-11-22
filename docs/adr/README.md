@@ -33,7 +33,7 @@
 |---|---|---|---|
 | [0001](0001-record-architecture-decisions.md) | ADRで設計判断を記録する | 承認 | 2026-11-15 |
 | [0002](0002-technology-stack.md) | 技術スタックの選定 | 承認 | 2026-11-15 |
-| [0003](0003-split-students-and-courses.md) | 受講生情報とコース情報を1:Nの別テーブルに分割する | 承認 | 2026-11-15 |
+| [0003](0003-split-students-and-courses.md) | 受講生情報とコース情報を1:Nの別テーブルに分割する | 一部置換（ADR-0020） | 2026-11-15 |
 | [0004](0004-manage-schema-with-flyway.md) | DBスキーマをFlywayで管理する | 承認 | 2026-11-15 |
 | [0005](0005-logical-delete.md) | 削除は論理削除で行う | 承認 | 2026-11-15 |
 | [0006](0006-rest-api.md) | コントローラーをREST API化する | 承認 | 2026-11-15 |
