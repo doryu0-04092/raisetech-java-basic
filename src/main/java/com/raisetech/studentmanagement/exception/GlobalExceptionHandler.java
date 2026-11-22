@@ -162,6 +162,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
+
   /**
    * 対象の受講生が存在しない場合の処理です。
    *
@@ -303,15 +304,45 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
         request.getRequestURI());
   }
+
   /**
    * DBアクセスの失敗の処理です。
    *
    * <p>接続不能とタイムアウトは時間をおけば回復しうるため、503を返して再試行の可能性を伝えます。
+   * 一意制約違反はクライアント起因なので409を返します。
    * それ以外（SQLの誤りなど）は再送しても結果が変わらないため500を返します。
+   *
+   * <h2>なぜ一意制約違反の判定がここにもあるのか</h2>
+   *
+   * <p>{@link #handleDuplicateKey} が同じ判定を持っています。二重に見えますが必要です。
+   *
+   * <pre>
+   * Springの型一致は2段構え
+   *   ① 例外自身の型で探す → 見つかったら確定。原因は見ない
+   *   ② 見つからなければ原因を再帰的に探す
+   * </pre>
+   *
+   * <p>このクラスは {@code DataAccessException}（広い型）のハンドラを持つため、
+   * 包まれた例外は①段でこちらに一致し、<b>狭い型のハンドラは呼ばれません。</b>
+   *
+   * <pre>
+   * 現在  DuplicateKeyException が最上位で飛ぶ → ①段で狭い型が勝つ   → 409
+   * 包まれると
+   *       MyBatisSystemException               → ①段でこちらが一致   → 500
+   *         └ DuplicateKeyException               原因は見られない
+   * </pre>
+   *
+   * <p>今うまく動いているのはMyBatisの例外変換の実装に依存した<b>暗黙の契約</b>です。
+   * バッチ実行（{@code ExecutorType.BATCH}）への変更やライブラリ更新で包まれた瞬間、
+   * <b>コンパイルも警告もログも出さずに500へ落ちます。</b>
+   *
+   * <p>ADR-0019 がこの失敗の形を実測して「自分で辿る形にしておけば、
+   * ハンドラ構成の変化で壊れない」と決めていました。
+   * その決定を503にだけ適用し、409に適用していなかったのを揃えたものです（ADR-0024）。
    *
    * @param e 発生した例外
    * @param request 受け取ったリクエスト
-   * @return 503または500のレスポンス
+   * @return 503・409・500のいずれかのレスポンス
    */
   @ExceptionHandler(DataAccessException.class)
   public ProblemDetail handleDataAccess(DataAccessException e, HttpServletRequest request) {
@@ -324,6 +355,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
           request.getRequestURI());
     }
 
+    // 文言を handleDuplicateKey と分けている。どちらの経路を通ったかがログで分かる。
+    if (hasCause(e, DuplicateKeyException.class)) {
+      LOG.warn("[{}] 一意制約違反。包まれた状態で届いた {} {}",
+          errorId, request.getMethod(), request.getRequestURI(), e);
+      return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+          request.getRequestURI());
+    }
+
     LOG.error("[{}] DBアクセスに失敗 {} {}",
         errorId, request.getMethod(), request.getRequestURI(), e);
     return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId,
@@ -331,7 +370,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   /**
-   * 接続不能・タイムアウトが原因かどうかを、原因チェーンを辿って判定します。
+   * 指定した型のいずれかが原因チェーンに含まれるかを判定します。
    *
    * <p><b>Spring自身も原因チェーンを辿ります。</b>
    * {@code @ExceptionHandler} の型一致は、まず例外自身の型で探し、見つからなければ
@@ -343,26 +382,43 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * 原因経由の一致は「より広い型のハンドラが1つも無いこと」に依存します。
    * このクラスは {@code DataAccessException}（広い型）のハンドラを持つため、
    * 例外自身の型で先に一致してしまい、包まれた中身は見られません。
-   * 一意制約違反を409に振り分けるには広い型のハンドラが今後も必要であり、
    * 狭い型のハンドラに頼る形にすると、広い型を足した時点で
    * <b>コンパイルも警告もログも出さずに効かなくなります。</b>
    * 自分で辿る形にしておけば、ハンドラ構成の変化で壊れません。詳細はADR-0019。
    *
+   * <p>可変長引数にしているのは、チェーンを1周で済ませるためです。
+   * 型ごとにこのメソッドを呼ぶと、同じチェーンを型の数だけ辿ることになります。
+   *
    * @param e 判定対象の例外
-   * @return 接続不能またはタイムアウトが原因なら true
+   * @param types 探す型。いずれか1つでも含まれれば true
+   * @return 指定した型のいずれかが含まれるなら true
    */
-  private boolean isConnectionProblem(Throwable e) {
+  private boolean hasCause(Throwable e, Class<?>... types) {
     Throwable current = e;
     while (current != null) {
-      if (current instanceof DataAccessResourceFailureException
-          || current instanceof QueryTimeoutException) {
-        return true;
+      for (Class<?> type : types) {
+        if (type.isInstance(current)) {
+          return true;
+        }
       }
       // 自分自身を原因に持つ例外があるため、無限ループを避ける
       Throwable cause = current.getCause();
       current = (cause == current) ? null : cause;
     }
     return false;
+  }
+
+  /**
+   * 接続不能・タイムアウトが原因かどうかを判定します。
+   *
+   * <p>判定そのものは {@link #hasCause} が行います。
+   * このメソッドは「接続の問題とは何か」という定義だけを持ちます。
+   *
+   * @param e 判定対象の例外
+   * @return 接続不能またはタイムアウトが原因なら true
+   */
+  private boolean isConnectionProblem(Throwable e) {
+    return hasCause(e, DataAccessResourceFailureException.class, QueryTimeoutException.class);
   }
 
   /**
