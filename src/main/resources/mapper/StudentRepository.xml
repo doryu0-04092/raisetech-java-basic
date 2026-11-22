@@ -7,12 +7,18 @@
      各タグの id はそのインターフェースのメソッド名と一致させる。 -->
 <mapper namespace="com.raisetech.studentmanagement.repository.StudentRepository">
 
-  <!-- 受講生の全件検索 -->
+  <!-- 受講生の全件検索。削除済みは除外する（ADR-0020 Q3）。
+       除外し忘れても例外は出ないため、件数でしか検証できない。
+       テストデータは10件のうち2件が削除済みなので、ここは8件を返す。 -->
   <select id="searchStudentList" resultType="com.raisetech.studentmanagement.model.Student">
-    SELECT * FROM students
+    SELECT * FROM students WHERE is_deleted = false
   </select>
 
-  <!-- 受講生のコース情報の全件検索 -->
+  <!-- 受講生のコース情報の全件検索。
+       削除済みの受講生のコースもここには含まれるが、受講生詳細を組み立てる際に
+       受講生IDで絞られるためレスポンスには出ない（StudentDetailConverter）。
+       絞り込みをここにも書くと、削除済みを除外する業務ルールが2箇所に散る。
+       取得してから捨てる分の無駄は、この2クエリをJOINに統合するときに解消する。 -->
   <select id="searchStudentCourseList"
           resultType="com.raisetech.studentmanagement.model.StudentCourse">
     SELECT * FROM students_courses
@@ -35,24 +41,31 @@
       (#{id}, #{studentId}, #{courseName}, #{startDate}, #{endDate})
   </insert>
 
-  <!-- 受講生の検索。該当なしの場合はnullが返る -->
+  <!-- 受講生の検索。存在しないIDと削除済みのIDは、どちらも null が返る。
+       呼び出し側から両者を区別できないのは意図的で、
+       削除済みは「存在しない」として扱うという決定による（ADR-0020 Q2）。
+       区別して返すと、「そのIDは存在したが削除された」という事実を外部に伝えてしまう。 -->
   <select id="searchStudent" resultType="com.raisetech.studentmanagement.model.Student">
-    SELECT * FROM students WHERE id = #{id}
+    SELECT * FROM students WHERE id = #{id} AND is_deleted = false
   </select>
 
-  <!-- 受講生IDに紐づくコース情報の検索 -->
+  <!-- 受講生IDに紐づくコース情報の検索。
+       呼び出し元が受講生の存在を確認した後に呼ぶため、ここに削除の条件は不要。 -->
   <select id="searchStudentCourses"
           resultType="com.raisetech.studentmanagement.model.StudentCourse">
     SELECT * FROM students_courses WHERE student_id = #{studentId}
   </select>
 
-  <!-- 受講生の更新。is_deleted も対象に含める -->
+  <!-- 受講生の更新。is_deleted も対象に含める。
+       WHERE が見るのは更新前の行の状態なので、論理削除そのものは通る（false → true）。
+       一度 true になった行は以後どの更新も0件になり、更新も復活もできない
+       （ADR-0020 Q18・Q19）。復活を禁じる条件がSQLに入っている形。 -->
   <update id="updateStudent">
     UPDATE students SET
       name = #{name}, kana_name = #{kanaName}, nickname = #{nickname},
       email = #{email}, area = #{area}, age = #{age}, gender = #{gender},
       remark = #{remark}, is_deleted = #{isDeleted}
-    WHERE id = #{id}
+    WHERE id = #{id} AND is_deleted = false
   </update>
 
   <!-- 受講生のコース情報の更新。コース名のみを対象とする -->

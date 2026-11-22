@@ -26,9 +26,11 @@ public class StudentController {
   }
 
   /**
-   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。
+   * 受講生詳細の一覧検索です。 条件指定は行いません。
    *
-   * @return 受講生詳細一覧（全件）
+   * <p>削除済みの受講生は含みません（ADR-0020 Q3）。
+   *
+   * @return 受講生詳細一覧（削除済みを除く）
    */
   // @RequestMapping(value = "/studentList", method = RequestMethod.GET) ← の短縮形
   @GetMapping("/studentList")
@@ -38,6 +40,8 @@ public class StudentController {
 
   /**
    * 受講生詳細の検索です。 IDに紐づく任意の受講生の情報を取得します。
+   *
+   * <p>存在しないIDと削除済みのIDは、どちらも404になります（ADR-0020 Q2・Q4）。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -64,6 +68,9 @@ public class StudentController {
 
   /**
    * 受講生詳細の更新です。 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
+   *
+   * <p>存在しないID・IDの省略・削除済みのIDは、すべて404になります
+   * （ADR-0020 Q4・Q6・Q19）。削除済みを false に戻す復活はできません（Q18）。
    *
    * @param studentDetail 受講生詳細
    * @return 実行結果

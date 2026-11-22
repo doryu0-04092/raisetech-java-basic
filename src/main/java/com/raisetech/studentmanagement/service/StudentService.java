@@ -29,9 +29,12 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の一覧検索です。 全件検索を行うので、条件指定は行いません。 キャンセル済みの受講生も含みます。
+   * 受講生詳細の一覧検索です。 条件指定は行いません。
    *
-   * @return 受講生詳細一覧（全件）
+   * <p><b>削除済みの受講生は含みません。</b>削除済みは「存在しないもの」として扱います
+   * （ADR-0020 Q3）。絞り込みはSQL側が行います。
+   *
+   * @return 受講生詳細一覧（削除済みを除く）
    */
   public List<StudentDetail> searchStudentList() {
     List<Student> students = repository.searchStudentList();
@@ -85,9 +88,12 @@ public class StudentService {
   /**
    * 受講生詳細の検索です。 IDに紐づく受講生と、その受講生のコース情報を取得します。
    *
+   * <p><b>削除済みの受講生は見つかりません。</b>存在しないIDを送った場合と同じ扱いで、
+   * どちらも404になります（ADR-0020 Q2・Q4）。
+   *
    * @param id 受講生ID
    * @return 受講生詳細
-   * @throws StudentNotFoundException 該当する受講生がいない場合
+   * @throws StudentNotFoundException 該当する受講生がいない場合（削除済みを含む）
    */
   public StudentDetail searchStudent(String id) {
     Student student = repository.searchStudent(id);
@@ -106,12 +112,19 @@ public class StudentService {
    * 受講生詳細の更新を行います。 受講生と受講生コース情報をそれぞれ更新します。
    * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
-   * <p>更新件数が0件のときは例外を投げます。存在しないIDを送った場合と、
-   * IDを送っていない場合（{@code WHERE id = NULL}）の両方がここに入り、
-   * どちらも404になります（ADR-0020 Q4・Q6）。
+   * <p>更新件数が0件のときは例外を投げます。次の3つがすべてここに入り、404になります。
+   * <ul>
+   *   <li>存在しないIDを送った（ADR-0020 Q4）</li>
+   *   <li>IDを送っていない。{@code WHERE id = NULL} になる（ADR-0020 Q6）</li>
+   *   <li>削除済みの受講生を指定した（ADR-0020 Q19）</li>
+   * </ul>
+   *
+   * <p><b>論理削除の操作自体はここを通ります。</b> SQLの条件が見るのは更新前の状態なので、
+   * {@code isDeleted} を true にする更新は成立します。削除済みにした後は
+   * 復活もできません（ADR-0020 Q18）。
    *
    * @param studentDetail 受講生詳細
-   * @throws StudentNotFoundException 更新対象の受講生がいない場合
+   * @throws StudentNotFoundException 更新対象の受講生がいない場合（削除済みを含む）
    */
   // TODO 項目が欠けたJSONを弾いていない。送られなかった項目の値が消える（ADR-0009 案C）
   @Transactional
