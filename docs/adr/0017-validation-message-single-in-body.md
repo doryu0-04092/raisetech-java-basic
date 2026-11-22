@@ -115,6 +115,10 @@ ADR-0016 でアドバイスを追加した結果、**それまで出ていたWAR
   現在それらに制約を付けていないため発生しない。付ける場合は
   `handleHandlerMethodValidationException` の上書きが別途必要で、
   違反情報の取り出し方（`getAllValidationResults()`）も `BindingResult` とは異なる
+  — **2026-11-22 に対応済み**（ADR-0020 Q1・段階6）。
+  取り出しは `getParameterValidationResults()` → `getResolvableErrors()` →
+  `MessageSourceResolvable.getDefaultMessage()` の3段で、`BindingResult` とは別の経路。
+  `firstMessage` と `allViolationsForLog` をオーバーロードして同じ方針を適用した
 - 返す1件の選び方が項目名順であり、業務上の優先順位になっていない
 - 多言語化が必要になった場合は案C（`Accept-Language` + `messages.properties`）へ移る
 - 業務ルール違反（4xx）は引き続き未実装。ADR-0016 の課題のまま

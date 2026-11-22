@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -23,6 +24,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
@@ -32,10 +34,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>扱うのは次の7つです。
+ * <p>扱うのは次の8つです。
  * <ul>
  *   <li><b>DBアクセスの失敗</b>（500 / 503）</li>
  *   <li><b>リクエストボディの検証違反</b>（400）</li>
+ *   <li><b>パス変数・クエリパラメータの検証違反</b>（400）</li>
  *   <li><b>対象の受講生が存在しない</b>（404）</li>
  *   <li><b>対象のコース情報がその受講生のものとして存在しない</b>（404）</li>
  *   <li><b>リクエスト内で受講生IDが食い違っている</b>（400）</li>
@@ -71,6 +74,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
   private static final String MESSAGE_BAD_REQUEST = "リクエストの内容が正しくありません。";
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
+  private static final String MESSAGE_STUDENT_NOT_FOUND_WITH_ID =
+      "指定されたIDの受講生が見つかりません: %s";
   private static final String MESSAGE_COURSE_NOT_FOUND =
       "指定されたコース情報が、その受講生のものとして見つかりません。";
   private static final String MESSAGE_DUPLICATE_EMAIL =
@@ -115,6 +120,48 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
 
+
+  /**
+   * パス変数・クエリパラメータの検証違反の処理です。
+   *
+   * <p><b>親クラスも同名のメソッドを持っています。</b> 上書きの目的は3つで、
+   * 上書きしない場合に何が足りないかを実測しました（段階6）。
+   *
+   * <pre>
+   * 上書き前  {"detail":"Validation failure","status":400,...}
+   *            文言が英語の既定値。errorId が無い。ログに1件も出ない
+   * </pre>
+   *
+   * <p>検証違反はクライアント起因なので、レスポンスに errorId を載せ（ADR-0020 Q21）、
+   * ログに WARN で残します。
+   *
+   * <p><b>違反した値はレスポンスに含めません。</b>
+   * 未検証の文字列をそのまま返さないという原則のためです（ADR-0020 Q1）。
+   * 値はログにだけ出します。
+   *
+   * <p><b>親クラスの {@code handleExceptionInternal} を通します。</b>
+   * {@code handleMethodArgumentNotValid} と同じ理由で、自分で
+   * {@code ResponseEntity} を組むと例外が持っているヘッダーが落ちます。
+   *
+   * @param ex 発生した検証違反
+   * @param headers レスポンスヘッダー
+   * @param status 親クラスが決めたステータス（400）
+   * @param request 受け取ったリクエスト
+   * @return 400のレスポンス
+   */
+  @Override
+  protected ResponseEntity<Object> handleHandlerMethodValidationException(
+      HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status,
+      WebRequest request) {
+
+    String errorId = newErrorId();
+    LOG.warn("[{}] パス変数・クエリパラメータの検証に失敗 {}: {}",
+        errorId, describeRequest(request), allViolationsForLog(ex));
+
+    ProblemDetail problem = buildProblem(status, firstMessage(ex), errorId,
+        requestPath(request));
+    return handleExceptionInternal(ex, problem, headers, status, request);
+  }
   /**
    * 対象の受講生が存在しない場合の処理です。
    *
@@ -138,8 +185,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     LOG.info("[{}] 該当する受講生なし {} {} id={}",
         errorId, request.getMethod(), request.getRequestURI(), e.getStudentId());
 
-    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_STUDENT_NOT_FOUND, errorId,
-        request.getRequestURI());
+    return buildProblem(HttpStatus.NOT_FOUND, studentNotFoundMessage(e.getStudentId()),
+        errorId, request.getRequestURI());
   }
 
   /**
@@ -365,6 +412,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   /**
+   * 受講生が見つからなかったときの文言を組み立てます。
+   *
+   * <p><b>IDの値を含めます</b>（ADR-0020 Q1）。含められるのは、その値が検証を
+   * 通っているからです。
+   *
+   * <pre>
+   * GET /student/{id}    パス変数に @Pattern がある（段階6で追加）
+   * POST /updateStudent  ボディの {@code Student.id} に @Pattern がある
+   * </pre>
+   *
+   * <p><b>IDが送られていない場合は含めません。</b> {@code null} という文字列を
+   * 見せても情報にならず、IDを送っていないことはクライアント自身が知っています。
+   *
+   * <p>この分岐は暫定です。IDの省略は本来400が正しく（ADR-0020 Q6 に記録済み）、
+   * ADR-0021 または ADR-0022 で400に変わった時点でこの経路は消えます。
+   *
+   * @param studentId 見つからなかった受講生ID。送られていない場合は null
+   * @return クライアントに返す文言
+   */
+  private String studentNotFoundMessage(String studentId) {
+    if (studentId == null) {
+      return MESSAGE_STUDENT_NOT_FOUND;
+    }
+    return MESSAGE_STUDENT_NOT_FOUND_WITH_ID.formatted(studentId);
+  }
+
+  /**
    * クライアントに返す1件を選びます。
    *
    * <p>Bean Validation は違反の順序を保証しません。素のまま先頭を取ると、
@@ -409,6 +483,45 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             fieldError.getDefaultMessage())
             : "%s %s".formatted(error.getObjectName(), error.getDefaultMessage()))
         .collect(Collectors.joining(" / "));
+  }
+
+  /**
+   * パス変数・クエリパラメータの違反から、クライアントに返すメッセージを1つ選びます。
+   *
+   * <p>ボディ用の {@link #firstMessage(BindingResult)} と同じ方針で、
+   * <b>違反1件分だけ</b>返します（ADR-0017）。
+   *
+   * @param ex 発生した検証違反
+   * @return 返すメッセージ。メッセージが取れない場合は既定の文言
+   */
+  private String firstMessage(HandlerMethodValidationException ex) {
+    return ex.getParameterValidationResults().stream()
+        .flatMap(result -> result.getResolvableErrors().stream())
+        .map(MessageSourceResolvable::getDefaultMessage)
+        .filter(Objects::nonNull)
+        .findFirst()
+        .orElse(MESSAGE_BAD_REQUEST);
+  }
+
+  /**
+   * ログに出す全違反の一覧を組み立てます。パス変数・クエリパラメータ用です。
+   *
+   * <p>クライアントに返さない<b>パラメータ名と違反した値</b>も含めます。
+   * 原因の特定に必要なためです。値をレスポンスに返さないのは
+   * 未検証の文字列だからで、ログは内部向けなので出します（ADR-0020 Q1）。
+   *
+   * <p>秘匿すべき値を受けるパラメータが増えた場合は、ここから除外する必要があります。
+   *
+   * @param ex 発生した検証違反
+   * @return 「パラメータ名=値: メッセージ」をカンマで連結した文字列
+   */
+  private String allViolationsForLog(HandlerMethodValidationException ex) {
+    return ex.getParameterValidationResults().stream()
+        .flatMap(result -> result.getResolvableErrors().stream()
+            .map(error -> result.getMethodParameter().getParameterName()
+                + "=" + result.getArgument()
+                + ": " + error.getDefaultMessage()))
+        .collect(Collectors.joining(", "));
   }
 
   /**

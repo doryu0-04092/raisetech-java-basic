@@ -2,7 +2,9 @@ package com.raisetech.studentmanagement.controller;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
+import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,12 +46,25 @@ public class StudentController {
    *
    * <p>存在しないIDと削除済みのIDは、どちらも404になります（ADR-0020 Q2・Q4）。
    *
-   * @param id 受講生ID
+   * <p><b>UUIDの形式でないIDは400になります。</b>404と分けるのはクライアントのバグ検出
+   * のためです（ADR-0020 Q1）。{@code fetch(`/student/${student.id}`)} で
+   * {@code student.id} が {@code undefined} だった場合、404だと「データが無い」と
+   * 誤解しますが、400なら「IDを渡せていない」と分かります。
+   *
+   * <p><b>検証を通ることで、404の文言にIDの値を含められます。</b>
+   * パス変数が未検証のままエコーすると、任意の文字列がレスポンスに返ります。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
    * @return 受講生詳細
    */
   @GetMapping("/student/{id}")
   // @PathVariable("id") ← 波かっこ内の名前と引数名が同じなので省略可
-  public StudentDetail getStudent(@PathVariable String id) {
+  //
+  // Spring Framework 6.1 以降は、パラメータに制約アノテーションを付けるだけで
+  // 検証が効く（@Validated は不要）。違反時は HandlerMethodValidationException が飛ぶ。
+  public StudentDetail getStudent(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id) {
     return service.searchStudent(id);
   }
 

@@ -40,8 +40,12 @@ public class StudentNotFoundException extends RuntimeException {
   /**
    * 見つからなかった受講生IDを返します。
    *
-   * <p>ログに出すための値です。<b>レスポンスに含める場合は検証を通した後にしてください。</b>
-   * パス変数は現時点で検証されておらず、任意の文字列が入りえます（ADR-0020 Q1）。
+   * <p>ログに出すほか、<b>404の文言にも含めています</b>（ADR-0020 Q1）。
+   * 含められるのは、この値が検証を通っているからです。
+   * パス変数には {@code @Pattern}（段階6で追加）、ボディの {@code Student.id} にも
+   * {@code @Pattern} があり、UUIDの形式でないものは400で弾かれます。
+   *
+   * <p>送られていない場合（null）は文言に含めません。
    *
    * @return 受講生ID。送られていない場合は null
    */

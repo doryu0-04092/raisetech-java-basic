@@ -131,10 +131,86 @@ fetch(`/student/${student.id}`)   // student.id が undefined
 
 #### 実装に必要なもの
 
-`HandlerMethodValidationException` のハンドラが未実装（ADR-0016の残課題）。
-Spring Framework 7 ではパラメータに制約を付ければ `@Validated` なしで効くが、
-投げられる例外を受ける先が無い。これを追加する。
+**当初の記述は不正確だった。2026-11-22 の段階6で実測して訂正した。**
 
+> `HandlerMethodValidationException` のハンドラが未実装（ADR-0016の残課題）。
+> Spring Framework 7 ではパラメータに制約を付ければ `@Validated` なしで効くが、
+> **投げられる例外を受ける先が無い。** これを追加する。
+
+**受ける先は親クラスに存在する。** `spring-webmvc-7.0.10.jar` を確認した。
+
+```
+ResponseEntityExceptionHandler
+  protected ResponseEntity<Object> handleHandlerMethodValidationException(...)
+```
+
+#### 上書きしない場合に何が返るか（実測）
+
+`@Pattern` をパス変数に付けただけの状態で計測した。
+
+```
+GET /student/undefined
+  HTTP/1.1 400
+  Content-Type: application/problem+json
+  {"detail":"Validation failure","instance":"/student/undefined",
+   "status":400,"title":"Bad Request"}
+
+ログ: WARN・ERROR ともに0件
+```
+
+**400は返る。** 足りないものは3つだった。
+
+| 不足 | 影響 |
+|---|---|
+| `detail` が `"Validation failure"` | 英語の既定値。独自の文言が出ない |
+| `errorId` が無い | ログと突き合わせられない（Q21に反する） |
+| ログが0件 | 検証違反が記録されない |
+
+**やることは「追加」ではなく「上書き」である。**
+`handleMethodArgumentNotValid` と同じ形で `@Override` する。
+
+#### 上書き後（実測）
+
+```
+GET /student/abc
+  {"detail":"IDの形式が正しくありません","instance":"/student/abc",
+   "status":400,"title":"Bad Request","errorId":"13de8e5a","timestamp":"..."}
+
+ログ: WARN [13de8e5a] パス変数・クエリパラメータの検証に失敗 GET /student/abc: id=abc: IDの形式が正しくありません
+```
+
+```
+GET /student/00000000-0000-0000-0000-000000000000
+  {"detail":"指定されたIDの受講生が見つかりません: 00000000-0000-0000-0000-000000000000",
+   "status":404,...,"errorId":"d76308a1"}
+```
+
+**値をエコーするのは404だけである。** 400では値を返さない（未検証の文字列のため）。
+ログには両方とも値を出している。内部向けなので区別しない。
+
+#### IDが送られていない場合は文言に含めない
+
+`StudentNotFoundException` は2つの経路から来る。
+
+```
+GET /student/{id}     パス変数 → 段階6で @Pattern が付いた → 必ず正しいUUID
+POST /updateStudent   ボディの id → @Pattern 済み。ただし省略時は null
+```
+
+後者で `null` を文言に出しても情報にならないため、
+**IDが null のときは「指定されたIDの受講生が見つかりません。」とする**（IDを付けない）。
+
+この分岐は暫定である。IDの省略は本来400が正しく（Q6に記録済み）、
+ADR-0021 または ADR-0022 で400に変わった時点でこの経路は消える。
+
+#### 大文字のUUIDも通る（実測）
+
+```
+GET /student/3F2504E0-4F89-41D3-9A0C-0305E82C3301 → 200
+```
+
+`ValidationPattern.UUID` が `[0-9a-fA-F]` で大小を許可しており、
+DBの照合順序 `utf8mb4_0900_ai_ci` も大小を区別しないため一致する。
 ### Q2・Q3・Q19. 削除済みは「存在しないもの」として扱う
 
 **3つをまとめて決めた。** 個別に決めると矛盾するため。
@@ -1069,8 +1145,10 @@ Q11で0件を不正な状態と決めたため、テストする対象ではな�
 - **Q7の「無視」は構造ではなく約束のまま。** ADR-0021 で構造化する
 - **Q8はIDORを解消しない。** 認証実装までADR-0010の課題は残る
 - **`@Pattern` の非対称**（形式不正なIDだけ400になる）を承知で残した
-- `HandlerMethodValidationException` のハンドラ追加後、`getAllValidationResults()` での
-  メッセージ取り出しが `BindingResult` と異なる点を確認する
+- ~~`HandlerMethodValidationException` のハンドラ追加後、メッセージ取り出しが
+  `BindingResult` と異なる点を確認する~~ → **段階6で確認済み。**
+  `getAllValidationResults()` ではなく `getParameterValidationResults()` を使い、
+  各要素の `getResolvableErrors()` から `getDefaultMessage()` を取る
 - `spring.datasource.hikari.connection-timeout` の調整は未実施（ADR-0016から継続）
 - 4段階の違反コードがADR-0017の書き換えで失われたままである
 - Q12の重複禁止（コースマスタ + `UNIQUE (student_id, course_name)`）は未着手
