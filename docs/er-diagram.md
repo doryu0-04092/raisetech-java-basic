@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画21「実際に構築するWebアプリの解説とテーブル設計」
 
-**対応マイグレーション: V2 まで適用した状態**（`src/main/resources/db/migration/`）
+**対応マイグレーション: V3 まで適用した状態**（`src/main/resources/db/migration/`）
 更新ルールは末尾の「このER図の更新ルール」を参照。
 
 ## 目的・要件
@@ -83,6 +83,7 @@ ER図は「現在の状態」だけを表すため、どのマイグレーショ
 |---|---|
 | `V1__create_students_tables.sql` | `students` / `students_courses` を新規作成 |
 | `V2__add_remark_and_is_deleted.sql` | `students` に `remark` と `is_deleted` を追加 |
+| `V3__change_date_type_and_add_email_unique.sql` | `students_courses` の `start_date` / `end_date` を `DATETIME` → `DATE NOT NULL` に変更。`students` に `email_key`（生成列）と UNIQUE 制約を追加 |
 
 ### `is_deleted` の実際の型
 
@@ -92,6 +93,22 @@ DDLには `BOOLEAN` と書いているが、MySQLに `BOOLEAN` 型は存在せ�
 Java側は `Boolean`（ラッパー型）で受ける。`boolean`（プリミティブ型）にすると
 Lombokのゲッターが `isDeleted()` になり、JavaBeanのプロパティ名が `deleted` に変わって
 MyBatis・Jackson・Thymeleafの3者で名前が食い違う（詳細は `model/Student.java` のコメント）。
+
+### `email_key` は生成列
+
+この列だけは**アプリが値を入れない。** `is_deleted` と `email` からDBが自動計算する。
+`INSERT` / `UPDATE` 文に書くとエラーになる。
+
+```
+生きている行  email_key = email そのもの              ← ここ同士でだけ衝突する
+削除済みの行  email_key = <id>@<email>                ← id が入るので絶対に衝突しない
+```
+
+**論理削除した受講生が同じメールアドレスで再登録できるようにするための仕掛け**である。
+単純な `UNIQUE (email)` だと削除済みの行が枠を占有し、再登録が永久にできなくなる。
+
+ER図の記法では「生成列であること」を表現できないため、ここに記す。
+計算式と判断の経緯は `V3__change_date_type_and_add_email_unique.sql` のコメントにある。
 
 ## このER図の更新ルール
 
