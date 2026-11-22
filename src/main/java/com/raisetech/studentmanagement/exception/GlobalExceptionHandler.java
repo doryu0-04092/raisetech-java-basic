@@ -31,8 +31,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>扱うのは<b>DBアクセスの失敗</b>と、<b>リクエストボディの検証違反（400）</b>です。
- * 業務ルール違反（4xx）は未実装です。
+ * <p>扱うのは次の3つです。
+ * <ul>
+ *   <li><b>DBアクセスの失敗</b>（500 / 503）</li>
+ *   <li><b>リクエストボディの検証違反</b>（400）</li>
+ *   <li><b>対象の受講生が存在しない</b>（404）</li>
+ * </ul>
+ * 残りの業務ルール違反（409など）は未実装です。
  *
  * <p><b>想定外の例外（NPEなど）は意図的に受けていません。</b>
  * 書き忘れではなく、実測して不要と判断した結果です（ADR-0018）。
@@ -61,6 +66,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_SERVER_ERROR = "サーバー内部でエラーが発生しました。";
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
   private static final String MESSAGE_BAD_REQUEST = "リクエストの内容が正しくありません。";
+  private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
 
   /**
    * リクエストボディの検証違反の処理です。
@@ -74,6 +80,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * {@code DefaultHandlerExceptionResolver} が出していたWARNが届かなくなったため、
    * ここで出し直しています。
    *
+   * <p><b>親クラスの {@code handleExceptionInternal} を通す必要があります。</b>
+   * 自分で {@code ResponseEntity} を組むと、例外が持っているヘッダー
+   * （405の {@code Allow}、415の {@code Accept} など）が落ちます。
+   *
    * @param ex 発生した検証違反
    * @param headers レスポンスヘッダー
    * @param status 親クラスが決めたステータス（400）
@@ -86,11 +96,40 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
 
     BindingResult bindingResult = ex.getBindingResult();
-    LOG.warn("リクエストの検証に失敗（{}件） {}: {}", bindingResult.getErrorCount(),
+    String errorId = newErrorId();
+    LOG.warn("[{}] リクエストの検証に失敗（{}件） {}: {}", errorId, bindingResult.getErrorCount(),
         describeRequest(request), allViolationsForLog(bindingResult));
 
-    ProblemDetail problem = buildClientProblem(status, firstMessage(bindingResult), request);
+    ProblemDetail problem = buildProblem(status, firstMessage(bindingResult), errorId,
+        requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
+  }
+
+  /**
+   * 対象の受講生が存在しない場合の処理です。
+   *
+   * <p>ログレベルは<b>INFO</b>です。404はサーバーの異常ではなく、
+   * 消された受講生の古いリンクを開いただけでも発生する正常な応答のため、
+   * 「見た人が対応すべきもの」を表すWARNには当てません。
+   * ただしレスポンスに errorId を載せる以上、既定で出力されない DEBUG にはできません。
+   *
+   * <p><b>IDの値はレスポンスに含めていません。</b>
+   * パス変数の検証が未実装で、任意の文字列が入りえるためです（ADR-0020 Q1）。
+   * 検証を入れた後に含めます。ログには内部向けなので出しています。
+   *
+   * @param e 発生した例外
+   * @param request 受け取ったリクエスト
+   * @return 404のレスポンス
+   */
+  @ExceptionHandler(StudentNotFoundException.class)
+  public ProblemDetail handleStudentNotFound(StudentNotFoundException e,
+      HttpServletRequest request) {
+    String errorId = newErrorId();
+    LOG.info("[{}] 該当する受講生なし {} {} id={}",
+        errorId, request.getMethod(), request.getRequestURI(), e.getStudentId());
+
+    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_STUDENT_NOT_FOUND, errorId,
+        request.getRequestURI());
   }
 
   /**
@@ -111,12 +150,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (isConnectionProblem(e)) {
       LOG.error("[{}] DBに接続できない、またはタイムアウト {} {}",
           errorId, request.getMethod(), request.getRequestURI(), e);
-      return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, MESSAGE_UNAVAILABLE, errorId, request);
+      return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, MESSAGE_UNAVAILABLE, errorId,
+          request.getRequestURI());
     }
 
     LOG.error("[{}] DBアクセスに失敗 {} {}",
         errorId, request.getMethod(), request.getRequestURI(), e);
-    return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId, request);
+    return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId,
+        request.getRequestURI());
   }
 
   /**
@@ -161,17 +202,28 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * 内部構造が漏れると攻撃の下調べに使われるためです。
    * 詳細はログ側にのみ出力し、errorId で突き合わせます。
    *
+   * <p><b>4xxと5xxで共通です。</b> 以前は errorId の有無だけを理由に2つに分けていましたが、
+   * 4xxにも errorId を付ける判断に変えたため（ADR-0020 Q21）差が無くなりました。
+   *
+   * <p>リクエストの型（{@code HttpServletRequest} / {@code WebRequest}）は呼び出し側で
+   * 吸収し、ここはパスの文字列だけを受け取ります。親クラスが
+   * {@code WebRequest} を渡してくる一方、自前のハンドラは
+   * {@code HttpServletRequest} を受けられるため、型が揃わないためです。
+   *
    * @param status 返すHTTPステータス
    * @param detail クライアントに見せる文言
    * @param errorId ログと突き合わせるための識別子
-   * @param request 受け取ったリクエスト
+   * @param requestPath リクエストされたパス。取得できない場合は null
    * @return 組み立てたレスポンス本体
    */
-  private ProblemDetail buildProblem(HttpStatus status, String detail, String errorId,
-      HttpServletRequest request) {
-    ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
-    problem.setTitle(status.getReasonPhrase());
-    problem.setInstance(URI.create(request.getRequestURI()));
+  private ProblemDetail buildProblem(HttpStatusCode status, String detail, String errorId,
+      String requestPath) {
+    ProblemDetail problem = ProblemDetail.forStatus(status);
+    problem.setTitle(HttpStatus.valueOf(status.value()).getReasonPhrase());
+    problem.setDetail(detail);
+    if (requestPath != null) {
+      problem.setInstance(URI.create(requestPath));
+    }
     problem.setProperty("errorId", errorId);
     problem.setProperty("timestamp", Instant.now());
     return problem;
@@ -187,26 +239,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    */
   private String newErrorId() {
     return UUID.randomUUID().toString().substring(0, 8);
-  }
-
-  /**
-   * 検証違反のレスポンス本体を組み立てます。errorId は付けません。
-   *
-   * <p>4xxはメッセージ自体が情報になっており、クライアントがログを問い合わせる必要がないためです。
-   *
-   * @param status 返すHTTPステータス
-   * @param detail クライアントに見せる文言
-   * @param request 受け取ったリクエスト
-   * @return 組み立てたレスポンス本体
-   */
-  private ProblemDetail buildClientProblem(HttpStatusCode status, String detail,
-      WebRequest request) {
-    ProblemDetail problem = ProblemDetail.forStatus(status);
-    problem.setTitle(HttpStatus.valueOf(status.value()).getReasonPhrase());
-    problem.setDetail(detail);
-    problem.setInstance(requestUri(request));
-    problem.setProperty("timestamp", Instant.now());
-    return problem;
   }
 
   /**
@@ -259,12 +291,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   /**
    * リクエストされたパスを取り出します。
    *
+   * <p>親クラスのメソッドは {@code WebRequest} を渡してくるため、
+   * {@code HttpServletRequest} を受ける自前のハンドラと型を揃えるための橋渡しです。
+   *
    * @param request 受け取ったリクエスト
    * @return パス。取得できない場合は null
    */
-  private URI requestUri(WebRequest request) {
+  private String requestPath(WebRequest request) {
     if (request instanceof ServletWebRequest servletWebRequest) {
-      return URI.create(servletWebRequest.getRequest().getRequestURI());
+      return servletWebRequest.getRequest().getRequestURI();
     }
     return null;
   }

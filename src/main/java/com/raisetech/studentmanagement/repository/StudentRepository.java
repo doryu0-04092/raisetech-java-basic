@@ -67,10 +67,16 @@ public interface StudentRepository {
    * 受講生の更新を行います。
    * is_deleted も対象に含めるため、キャンセルも通常の更新と同じ経路で行えます。
    *
+   * <p><b>更新件数を返します。</b> 0件は「指定されたIDの受講生が存在しない」か
+   * 「IDが送られていない（{@code WHERE id = NULL}）」のどちらかで、
+   * どちらも404として扱います（ADR-0020 Q4・Q6）。
+   * 戻り値を {@code void} にすると、失敗が成功と区別できなくなります。
+   *
    * @param student 受講生
+   * @return 更新した件数。0または1
    */
   // TODO 全カラムを上書きするため、項目が欠けたJSONを送ると値が消える（ADR-0009）
-  void updateStudent(Student student);
+  int updateStudent(Student student);
 
   /**
    * 受講生のコース情報の更新を行います。

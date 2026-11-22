@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.service;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.exception.StudentNotFoundException;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
@@ -86,10 +87,13 @@ public class StudentService {
    *
    * @param id 受講生ID
    * @return 受講生詳細
+   * @throws StudentNotFoundException 該当する受講生がいない場合
    */
   public StudentDetail searchStudent(String id) {
     Student student = repository.searchStudent(id);
-    // TODO 該当なしのとき student が null になり NPE で500。404を返すようにする（ADR-0009）
+    if (student == null) {
+      throw new StudentNotFoundException(id);
+    }
     List<StudentCourse> studentCourses = repository.searchStudentCourses(student.getId());
 
     StudentDetail studentDetail = new StudentDetail();
@@ -102,12 +106,20 @@ public class StudentService {
    * 受講生詳細の更新を行います。 受講生と受講生コース情報をそれぞれ更新します。
    * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
+   * <p>更新件数が0件のときは例外を投げます。存在しないIDを送った場合と、
+   * IDを送っていない場合（{@code WHERE id = NULL}）の両方がここに入り、
+   * どちらも404になります（ADR-0020 Q4・Q6）。
+   *
    * @param studentDetail 受講生詳細
+   * @throws StudentNotFoundException 更新対象の受講生がいない場合
    */
-  // TODO 項目が欠けたJSONを弾いていない。対象0件でも成功を返す（ADR-0009）
+  // TODO 項目が欠けたJSONを弾いていない。送られなかった項目の値が消える（ADR-0009 案C）
   @Transactional
   public void updateStudent(StudentDetail studentDetail) {
-    repository.updateStudent(studentDetail.getStudent());
+    Student student = studentDetail.getStudent();
+    if (repository.updateStudent(student) == 0) {
+      throw new StudentNotFoundException(student.getId());
+    }
 
     if (studentDetail.getStudentCourses() == null) {
       return;
