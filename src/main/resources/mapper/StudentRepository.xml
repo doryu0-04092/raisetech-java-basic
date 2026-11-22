@@ -7,14 +7,14 @@
      各タグの id はそのインターフェースのメソッド名と一致させる。 -->
 <mapper namespace="com.raisetech.studentmanagement.repository.StudentRepository">
 
-  <!-- 受講生の全件検索。削除済みは除外する（ADR-0020 Q3）。
+  <!-- 受講生の一覧取得。「全件」ではなく、削除済みを除外する（ADR-0020 Q3）。
        除外し忘れても例外は出ないため、件数でしか検証できない。
        テストデータは10件のうち2件が削除済みなので、ここは8件を返す。 -->
   <select id="searchStudentList" resultType="com.raisetech.studentmanagement.model.Student">
     SELECT * FROM students WHERE is_deleted = false
   </select>
 
-  <!-- 受講生のコース情報の全件検索。
+  <!-- 受講生のコース情報の全件検索。こちらは条件を付けていない。
        削除済みの受講生のコースもここには含まれるが、受講生詳細を組み立てる際に
        受講生IDで絞られるためレスポンスには出ない（StudentDetailConverter）。
        絞り込みをここにも書くと、削除済みを除外する業務ルールが2箇所に散る。

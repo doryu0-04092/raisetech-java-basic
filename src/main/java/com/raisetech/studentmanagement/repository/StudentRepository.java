@@ -15,9 +15,10 @@ import org.apache.ibatis.annotations.Mapper;
 public interface StudentRepository {
 
   /**
-   * 受講生の全件検索を行います。
+   * 受講生を一覧で取得します。
    *
-   * <p><b>削除済み（キャンセル済み）の受講生は除外します。</b>
+   * <p><b>メソッド名に反して「全件」ではありません。</b>
+   * 削除済み（キャンセル済み）の受講生を {@code WHERE is_deleted = false} で除外しています。
    * 削除済みは「存在しないもの」として扱うためです（ADR-0020 Q3）。
    * 除外し忘れても例外は出ないため、件数でしか検証できません。
    *
@@ -28,7 +29,12 @@ public interface StudentRepository {
   /**
    * 受講生のコース情報の全件検索を行います。
    *
-   * @return 受講生のコース情報（全件）
+   * <p><b>こちらは本当に全件で、削除済みの受講生のコースも含みます。</b>
+   * 除外しないのは、削除済みを除外するルールを {@code students} 側の1箇所だけに
+   * 持たせるためです。受講生詳細を組み立てる際に受講生IDで絞られるので、
+   * レスポンスには出ません（{@code StudentDetailConverter}）。
+   *
+   * @return 受講生のコース情報（全件。削除済みの受講生の分も含む）
    */
   List<StudentCourse> searchStudentCourseList();
 
