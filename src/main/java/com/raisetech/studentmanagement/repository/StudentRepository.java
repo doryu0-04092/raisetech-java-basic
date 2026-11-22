@@ -3,6 +3,7 @@ package com.raisetech.studentmanagement.repository;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
@@ -25,6 +26,30 @@ public interface StudentRepository {
    * @return 受講生（削除済みを除く）
    */
   List<Student> searchStudentList();
+
+  /**
+   * 同じメールアドレスを持つ、生きている受講生の件数を数えます。
+   *
+   * <p><b>削除済みを除外しているのは、DBの一意制約と判定基準を揃えるためです。</b>
+   * 一意制約は生成列 {@code email_key} に張ってあり、削除済みの行はIDが混ざるので
+   * 衝突しません（ADR-0020 Q13）。ここで削除済みを数えてしまうと、
+   * サービス層が409を返すのにDBは通す、という食い違いが起きます。
+   *
+   * <p><b>大文字小文字は区別しません。</b> 列の照合順序が {@code utf8mb4_0900_ai_ci}
+   * なので、{@code =} の比較が既に区別しません。これも一意制約の挙動と一致します。
+   *
+   * <p><b>このメソッドだけでは重複を防げません。</b>
+   * 数えてから登録するまでの間に別のリクエストが入ると、両方が「0件」を見て
+   * 両方とも登録に進みます（check-then-act）。最後の砦はDBの一意制約です。
+   * ここは通常のケースで分かりやすい409を返すためのものです。
+   *
+   * @param email 調べるメールアドレス
+   * @param excludeId 数から除くID。更新時に自分自身を除くために渡します。
+   *     登録時は null を渡します
+   * @return 件数。0なら登録・更新してよい
+   */
+  int countLivingStudentsByEmail(@Param("email") String email,
+      @Param("excludeId") String excludeId);
 
   /**
    * 受講生のコース情報の全件検索を行います。

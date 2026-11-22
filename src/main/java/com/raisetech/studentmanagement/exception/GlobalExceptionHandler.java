@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -31,15 +32,16 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をここで受け取り、HTTPレスポンスに変換します。
  *
- * <p>扱うのは次の5つです。
+ * <p>扱うのは次の7つです。
  * <ul>
  *   <li><b>DBアクセスの失敗</b>（500 / 503）</li>
  *   <li><b>リクエストボディの検証違反</b>（400）</li>
  *   <li><b>対象の受講生が存在しない</b>（404）</li>
  *   <li><b>対象のコース情報がその受講生のものとして存在しない</b>（404）</li>
  *   <li><b>リクエスト内で受講生IDが食い違っている</b>（400）</li>
+ *   <li><b>メールアドレスが既に使われている</b>（409）</li>
+ *   <li><b>一意制約違反（競合時の最後の砦）</b>（409）</li>
  * </ul>
- * 残りの業務ルール違反（409など）は未実装です。
  *
  * <p><b>想定外の例外（NPEなど）は意図的に受けていません。</b>
  * 書き忘れではなく、実測して不要と判断した結果です（ADR-0018）。
@@ -71,6 +73,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
   private static final String MESSAGE_COURSE_NOT_FOUND =
       "指定されたコース情報が、その受講生のものとして見つかりません。";
+  private static final String MESSAGE_DUPLICATE_EMAIL =
+      "そのメールアドレスは既に登録されています。";
   private static final String MESSAGE_ID_MISMATCH =
       "リクエスト内の受講生IDが一致していません。";
 
@@ -191,6 +195,67 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         request.getRequestURI());
   }
 
+
+  /**
+   * メールアドレスの重複の処理です。
+   *
+   * <p>ログレベルは<b>WARN</b>です。400と同じく「送った側に直すべきものがある」ため、
+   * 見た人が対応すべきものに当たります。
+   *
+   * <p><b>メールアドレスの値はレスポンスに含めていません。</b>
+   * クライアントは自分が送った値を知っているため、返しても情報が増えません。
+   *
+   * <p><b>404ではなく409です。</b> 409は「現在の状態と衝突している」を表し、
+   * クライアントが値を変えれば成功しうる点が404と違います。
+   *
+   * @param e 発生した例外
+   * @param request 受け取ったリクエスト
+   * @return 409のレスポンス
+   */
+  @ExceptionHandler(DuplicateEmailException.class)
+  public ProblemDetail handleDuplicateEmail(DuplicateEmailException e,
+      HttpServletRequest request) {
+    String errorId = newErrorId();
+    LOG.warn("[{}] メールアドレスの重複 {} {} email={}",
+        errorId, request.getMethod(), request.getRequestURI(), e.getEmail());
+
+    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+        request.getRequestURI());
+  }
+
+  /**
+   * 一意制約違反の処理です。<b>競合時の最後の砦</b>にあたります。
+   *
+   * <p>サービス層のチェックは「数えてから書き込む」形なので、その隙間に別のリクエストが
+   * 入ると両方が通ってしまいます。ここに到達するのはその競合が起きた場合で、
+   * 通常の運用では滅多に通りません（ADR-0020 Q13・Q14）。
+   *
+   * <p><b>対象を {@code DuplicateKeyException} に限定しています。</b>
+   * 親の {@code DataIntegrityViolationException} にすると、{@code NOT NULL} 違反や
+   * 外部キー違反まで409になります。それらはクライアントが値を変えても成功しないため、
+   * 409の意味（衝突。変えれば成功しうる）に合いません。
+   *
+   * <p><b>現状、一意制約は {@code uk_students_email_live} の1つだけ</b>なので、
+   * メールアドレスの重複として扱えます。制約を増やす場合はここで
+   * どの制約に違反したかを見分ける必要があります。
+   *
+   * <p>ログレベルは<b>WARN</b>です。競合は異常ではありませんが、頻発するなら
+   * サービス層のチェックが機能していない可能性があるため、気付ける水準に置きます。
+   *
+   * @param e 発生した例外
+   * @param request 受け取ったリクエスト
+   * @return 409のレスポンス
+   */
+  @ExceptionHandler(DuplicateKeyException.class)
+  public ProblemDetail handleDuplicateKey(DuplicateKeyException e,
+      HttpServletRequest request) {
+    String errorId = newErrorId();
+    LOG.warn("[{}] 一意制約違反。サービス層のチェックをすり抜けた {} {}",
+        errorId, request.getMethod(), request.getRequestURI(), e);
+
+    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+        request.getRequestURI());
+  }
   /**
    * DBアクセスの失敗の処理です。
    *
@@ -201,7 +266,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * @param request 受け取ったリクエスト
    * @return 503または500のレスポンス
    */
-  // TODO 一意制約違反などクライアント起因のものが500に混ざっている。4xxへの振り分けは別途対応
   @ExceptionHandler(DataAccessException.class)
   public ProblemDetail handleDataAccess(DataAccessException e, HttpServletRequest request) {
     String errorId = newErrorId();

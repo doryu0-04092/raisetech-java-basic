@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.service;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentIdMismatchException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
@@ -51,15 +52,25 @@ public class StudentService {
    * 受講生詳細の登録を行います。 受講生と受講生コース情報を個別に登録し、受講生コース情報には
    * 受講生を紐づける値とコース開始日・コース終了日を設定します。
    *
+   * <p><b>メールアドレスの重複を先に確認します。</b>
+   * 生きている受講生に同じメールアドレスがあれば409になります（ADR-0020 Q13）。
+   * 削除済みの受講生のメールアドレスは再利用できます（ADR-0020 Q18）。
+   *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細（採番したIDを含む）
+   * @throws DuplicateEmailException そのメールアドレスが既に使われている場合
    */
   @Transactional
   public StudentDetail registerStudent(StudentDetail studentDetail) {
     Student student = studentDetail.getStudent();
+
+    verifyEmailIsNotTaken(student.getEmail(), null);
+
     student.setId(UUID.randomUUID().toString());
     repository.registerStudent(student);
 
+    // @NotEmpty（StudentDetail）があるため、API経由では null が来ない。
+    // サービス層はコントローラーの検証に依存しない形にしておく。
     if (studentDetail.getStudentCourses() == null) {
       return studentDetail;
     }
@@ -147,6 +158,7 @@ public class StudentService {
    *
    * @param studentDetail 受講生詳細
    * @throws StudentIdMismatchException リクエスト内で受講生IDが食い違っている場合
+   * @throws DuplicateEmailException そのメールアドレスが他の受講生に使われている場合
    * @throws StudentNotFoundException 更新対象の受講生がいない場合（削除済みを含む）
    * @throws StudentCourseNotFoundException 更新対象のコース情報がその受講生のものとして
    *     存在しない場合
@@ -158,11 +170,14 @@ public class StudentService {
     List<StudentCourse> studentCourses = studentDetail.getStudentCourses();
 
     verifyCoursesBelongTo(studentCourses, student.getId());
+    verifyEmailIsNotTaken(student.getEmail(), student.getId());
 
     if (repository.updateStudent(student) == 0) {
       throw new StudentNotFoundException(student.getId());
     }
 
+    // @NotEmpty（StudentDetail）があるため、API経由では null が来ない。
+    // サービス層はコントローラーの検証に依存しない形にしておく。
     if (studentCourses == null) {
       return;
     }
@@ -206,6 +221,33 @@ public class StudentService {
       if (sentStudentId != null && !sentStudentId.equals(studentId)) {
         throw new StudentIdMismatchException(studentCourse.getId(), studentId, sentStudentId);
       }
+    }
+  }
+
+  /**
+   * そのメールアドレスが他の生きている受講生に使われていないかを検査します。
+   *
+   * <p><b>これは安全装置ではありません。</b>
+   * 数えてから書き込むまでの間に別のリクエストが入ると、両方が「0件」を見て
+   * 両方とも書き込みに進みます（check-then-act）。この隙間はアプリ側では塞げません。
+   * 最後の砦はDBの一意制約で、ここは通常のケースで分かりやすい409を返すためのものです
+   * （ADR-0020 Q13）。
+   *
+   * <p><b>削除済みの受講生は数えません。</b> リポジトリのSQLが除外しています。
+   * DBの一意制約も削除済みを衝突させない作りなので、判定基準が揃います。
+   *
+   * @param email 調べるメールアドレス。null の場合は検査しません
+   * @param excludeId 数から除くID。更新時は自分自身を除くため自分のIDを渡し、
+   *     登録時は null を渡します
+   * @throws DuplicateEmailException 他の生きている受講生に使われている場合
+   */
+  private void verifyEmailIsNotTaken(String email, String excludeId) {
+    if (email == null) {
+      return;
+    }
+
+    if (repository.countLivingStudentsByEmail(email, excludeId) > 0) {
+      throw new DuplicateEmailException(email);
     }
   }
 }

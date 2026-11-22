@@ -3,6 +3,7 @@ package com.raisetech.studentmanagement.domain;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import lombok.Getter;
@@ -24,6 +25,13 @@ public class StudentDetail {
   private Student student;
 
   // リストの場合、@Valid は要素1つずつに適用される。
+  //
+  // @NotEmpty は null と空配列の両方を弾く（ADR-0020 Q9・Q11）。
+  // 「受講生は必ず1コース以上」という業務ルールを表す。これ1つで登録と更新の両方に効く。
+  //
+  // DBでは強制できない。MySQLに「子が1件以上」を保証する手段が無いため、
+  // SQLを直接叩けばコース0件の受講生を作れる。アプリ層のみの保証である。
+  @NotEmpty(message = "コース情報は1件以上必要です")
   @Valid
   private List<StudentCourse> studentCourses;
 }

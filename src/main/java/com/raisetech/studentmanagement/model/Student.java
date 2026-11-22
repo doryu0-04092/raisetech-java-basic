@@ -39,7 +39,12 @@ public class Student {
   @Size(max = 50, message = "ニックネームは50文字以内で指定してください")
   private String nickname;   // ニックネーム
 
-  // @NotBlank は付けていない。省略時の扱いは ADR-0009 の案C（COALESCE）で決める。
+  // @NotBlank が必要な理由が2つある（ADR-0020 Q13）。
+  //   1. @Email は空文字を正常と判定する（仕様。null と空文字は検証対象外）
+  //   2. DBが NOT NULL なので、省略すると500になっていた。これが400に変わる
+  //
+  // 他の項目と違い、省略を許さない。ADR-0009 の案C（COALESCE）の対象外になる。
+  @NotBlank(message = "メールアドレスは必須です")
   @Email(message = "メールアドレスの形式が正しくありません")
   @Size(max = 255, message = "メールアドレスは255文字以内で指定してください")
   private String email;      // メールアドレス
