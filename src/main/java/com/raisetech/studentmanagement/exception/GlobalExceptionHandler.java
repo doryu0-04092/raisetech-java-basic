@@ -428,6 +428,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * <p>この分岐は暫定です。IDの省略は本来400が正しく（ADR-0020 Q6 に記録済み）、
    * ADR-0021 または ADR-0022 で400に変わった時点でこの経路は消えます。
    *
+   * <p><b>GETではこの値は ProblemDetail.instance と重複しています。</b>
+   * instance にはリクエストパスが入るため、{@code /student/{id}} では同じIDが2回出ます。
+   * 情報が増えるのは {@code POST /updateStudent}（IDがボディ内にあり instance に出ない）
+   * だけです。ADR-0022 で {@code id} をパス変数に移した時点でその経路も消えるため、
+   * <b>そのときにこのメソッドと {@code MESSAGE_STUDENT_NOT_FOUND_WITH_ID} を削ります</b>
+   * （ADR-0022 の変更対象に記載済み）。
+   *
    * @param studentId 見つからなかった受講生ID。送られていない場合は null
    * @return クライアントに返す文言
    */

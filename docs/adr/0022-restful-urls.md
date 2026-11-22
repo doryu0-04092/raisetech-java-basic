@@ -144,10 +144,48 @@ ADR-0020 Q18・Q19 で「復活なし・削除済みの更新は404」と決め�
 | `src/main/resources/templates/studentList.html` | リンク先 |
 | `src/main/resources/templates/registerStudent.html` | フォームの送信先とリンク |
 | `src/main/resources/templates/updateStudent.html` | フォームの送信先とリンク |
+| `GlobalExceptionHandler` | **404の文言からIDのエコーを削る**（下記） |
 | ADR-0006 | エンドポイントの表。ステータスを一部置換に |
 
 **Postmanコレクションは同じコミットで更新する。** 別にすると、
 コレクションが動かない期間が生まれて検証手段を失う。
+
+### 404の文言からIDのエコーを削る
+
+段階6（ADR-0020 Q1）で、404の文言に受講生IDを含めるようにした。
+
+```java
+MESSAGE_STUDENT_NOT_FOUND_WITH_ID = "指定されたIDの受講生が見つかりません: %s";
+```
+
+**GETではこれが `ProblemDetail.instance` と重複している。**
+
+```json
+{
+  "detail":   "指定されたIDの受講生が見つかりません: 00000000-...",
+  "instance": "/student/00000000-..."
+}
+```
+
+残っている唯一の有効な経路が、本ADRの対象そのものである。
+
+```
+POST /updateStudent   instance は "/updateStudent"。IDはボディ内なので見えない
+      ↓
+本ADRで PATCH /student/{id} にする
+      ↓
+instance にIDが入る。エコーの存在理由が消える
+```
+
+よって本ADRの実装時に、次の3つを削る。
+
+| 対象 | 操作 |
+|---|---|
+| `MESSAGE_STUDENT_NOT_FOUND_WITH_ID` | 削除 |
+| `studentNotFoundMessage(String)` | 削除 |
+| `handleStudentNotFound` の文言 | `MESSAGE_STUDENT_NOT_FOUND` の1本に戻す |
+
+**`StudentNotFoundException.getStudentId()` は残す。** ログには出し続ける。
 
 ### 画面側が `PATCH` を送れない
 
