@@ -1,8 +1,8 @@
 # ADR-0013: リクエスト検証はBean Validationで行い、必須化は項目ごとに判断する
 
-- **ステータス**: 承認
+- **ステータス**: 一部置換（ADR-0020 により。`email` と `studentCourses` を必須にした。方式そのもの＝形の検証はBean Validation・省略の禁止は項目ごと、は有効）
 - **日付**: 2026-11-17
-- **関連**: ADR-0005, ADR-0006, ADR-0009
+- **関連**: ADR-0005, ADR-0006, ADR-0009, ADR-0014, ADR-0017, ADR-0020
 
 ## 文脈
 
@@ -34,6 +34,7 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
 | `student.name` | `@NotBlank` + `@Size(max=100)` | **400** |
 | `student.kanaName` | `@NotBlank` + `@Size(max=100)` | **400** |
 | `student.email` | `@Email` + `@Size(max=255)` | 通る（ADR-0009 案C に委ねる） |
+| ~~同上~~ → **訂正** | **`@NotBlank` + `@Email` + `@Size(max=255)`** | **400**（ADR-0020 Q13・段階5） |
 | `student.nickname` | `@Size(max=50)` | 通る |
 | `student.area` | `@Size(max=100)` | 通る |
 | `student.age` | `@Min(0)` + `@Max(150)` | 通る |
@@ -46,6 +47,7 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
 | `startDate` / `endDate` | なし | 通る |
 | `StudentDetail.student` | `@NotNull` + `@Valid` | **400** |
 | `StudentDetail.studentCourses` | `@Valid` | 通る |
+| ~~同上~~ → **訂正** | **`@NotEmpty` + `@Valid`** | **400**（ADR-0020 Q9・Q11・段階5） |
 
 コントローラーの2つの `@RequestBody` 引数に `@Valid` を付ける。
 
@@ -57,6 +59,10 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
   そのため全項目に付けても登録を壊さない。ADR-0009の案C（`COALESCE`）とも衝突しない
 - **`email` と `isDeleted` には必須制約を付けない。** ADR-0009 で案C（`COALESCE`）に
   割り当てた項目であり、`@NotBlank` を付けると案Cが機能しなくなる
+  — **`email` は 2026-11-22 に `@NotBlank` を付けた**（ADR-0020 Q13）。
+  `@Email` が空文字を正常と判定するため、形の制約だけでは `""` を通してしまう。
+  その代わり `email` からは `COALESCE` を外した（ADR-0009 の「同じカラムに案Dと案Cの
+  両方を付けると案Cが死ぬ」に該当）。`isDeleted` はこの記述のまま有効
 - **`StudentDetail.student` の `@NotNull` は500を1つ消す。** これが null のとき
   `registerStudent` が `student.setId()` で NPE を起こして500になっていた
 
@@ -91,9 +97,13 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
 
   返るのは `{"timestamp","status":400,"error":"Bad Request","path"}` のみ。
   **項目単位のエラーを返すには `@ControllerAdvice` で `BindingResult` を読む実装が必要**（動画36）。
-  現状、クライアントは「何かが不正」までしか分からない
-- **UUIDの正規表現が3箇所に重複している。** 共通の定数か独自アノテーション
-  （`@Uuid`）に切り出すのが望ましいが、今は明示性を優先して各フィールドに書いている
+  ~~現状、クライアントは「何かが不正」までしか分からない~~
+  — **2026-11-19 に解決**（ADR-0016・ADR-0017）。`GlobalExceptionHandler` が
+  `BindingResult` を読み、違反1件分の日本語メッセージを `ProblemDetail.detail` に入れる。
+  **上記の「日本語はクライアントに届かない」は現在成立しない**
+- ~~**UUIDの正規表現が3箇所に重複している。** 共通の定数か独自アノテーション
+  （`@Uuid`）に切り出すのが望ましいが、今は明示性を優先して各フィールドに書いている~~
+  — **2026-11-19 に解決**（ADR-0014）。`ValidationPattern.UUID` に切り出した
 - `@Pattern` はバージョン4（`UUID.randomUUID()` が生成する形）までは検査していない。
   ハイフン区切りの16進数であれば通る
 
@@ -109,8 +119,10 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
   | リクエストクラスの分離 | `StudentRegisterRequest` / `StudentUpdateRequest` に分ける |
   | **IDをパスに移す** | `PUT /student/{id}` にすると `@PathVariable` で検証できる（A7と同時にやる） |
 
-- `GET /student/{id}` の `id` に `@Pattern` を付けていない。
-  パス変数の制約違反がどのステータスで返るか未検証のため、動画36で例外処理を入れてから判断する
+- ~~`GET /student/{id}` の `id` に `@Pattern` を付けていない。
+  パス変数の制約違反がどのステータスで返るか未検証のため、動画36で例外処理を入れてから判断する~~
+  — **2026-11-22 に対応済み**（ADR-0020 Q1・段階6）。`@Pattern` を付け、
+  `handleHandlerMethodValidationException` を上書きして400を返す
 - 業務ルール（修了日が開始日より前、同一コースの二重登録など）はService層の責務であり、
   アノテーションでは表現できない。未実装
 

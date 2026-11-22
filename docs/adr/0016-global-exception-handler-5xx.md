@@ -138,11 +138,17 @@ Content-Type も `application/json` から `application/problem+json` に変わ�
 
 ## 残る課題
 
-- **4xx（業務例外）が未実装。** どこで何を投げるかの洗い出しを先に行う
-- `DataIntegrityViolationException`（一意制約違反など）がクライアント起因なのに500に入っている。
-  4xx（409想定）への振り分けは4xxの設計時に行う。コードにTODOを残した
-- **バリデーションの詳細がクライアントに届かない。**
+- ~~**4xx（業務例外）が未実装。** どこで何を投げるかの洗い出しを先に行う~~
+  — **2026-11-22〜23 に実装済み**（ADR-0020。23項目の決定を段階0〜7で実装）
+- ~~`DataIntegrityViolationException`（一意制約違反など）がクライアント起因なのに500に入っている。
+  4xx（409想定）への振り分けは4xxの設計時に行う。コードにTODOを残した~~
+  — **2026-11-22 に409へ振り分けた**（ADR-0020 Q14・段階5）。
+  ただし対象は `DuplicateKeyException`（一意制約違反のみ）に絞った。
+  `DataIntegrityViolationException` は NOT NULL 違反や外部キー違反も含み、
+  それらは値を変えても通らないため409にしてはならない
+- ~~**バリデーションの詳細がクライアントに届かない。**
   `detail` は `"Invalid request content."` の固定文で、どの項目が違反したかが分からない。
-  親クラスの `handleMethodArgumentNotValid` を上書きして項目情報を載せる必要がある（ADR-0013関連）
+  親クラスの `handleMethodArgumentNotValid` を上書きして項目情報を載せる必要がある（ADR-0013関連）~~
+  — **2026-11-19 に解決**（ADR-0017）。違反1件分の日本語メッセージを `detail` に入れる
 - `spring.datasource.hikari.connection-timeout` の調整は未実施
 - `ProblemDetail` の `type` に自前のURIを割り当てていない（既定の `about:blank` のまま）

@@ -43,7 +43,7 @@
 | [0010](0010-git-workflow-for-study-repo.md) | 学習用リポジトリのGit運用 | 承認 | 2026-11-15 |
 | [0011](0011-converter-placement-and-naming.md) | コンバーターをサービスパッケージに置き、package-private にする | 承認 | 2026-11-15 |
 | [0012](0012-sql-in-mapper-xml.md) | SQLをアノテーションではなくMapper XMLに書く | 承認 | 2026-11-17 |
-| [0013](0013-request-validation-policy.md) | リクエスト検証はBean Validationで行い、必須化は項目ごとに判断する | 承認 | 2026-11-17 |
+| [0013](0013-request-validation-policy.md) | リクエスト検証はBean Validationで行い、必須化は項目ごとに判断する | 一部置換（ADR-0020） | 2026-11-17 |
 | [0014](0014-uuid-pattern-as-constant.md) | UUIDの正規表現は定数に切り出し、カスタムアノテーションは作らない | 承認 | 2026-11-19 |
 | [0015](0015-defer-sequential-id-for-courses.md) | students_courses の主キーを連番にする案は、認証認可の実装後まで保留する | 承認 | 2026-11-19 |
 | [0016](0016-global-exception-handler-5xx.md) | 例外処理を @RestControllerAdvice に集約し、まず5xxのみを実装する | 一部置換（ADR-0018, 0019） | 2026-11-19 |
@@ -53,5 +53,6 @@
 | [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 承認 | 2026-11-22 |
 | [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | **提案** | 2026-11-22 |
 | [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える | **提案** | 2026-11-22 |
+| [0023](0023-check-preconditions-before-building.md) | 仕組みを作る前に、その仕組みが目的を果たす前提が揃っているかを問う | 承認 | 2026-11-23 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。

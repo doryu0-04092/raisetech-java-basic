@@ -113,6 +113,10 @@ public @interface Uuid { ... }
 
 ## 残る課題
 
-- `GET /student/{id}` の `@PathVariable` には検証を付けていない。
+- ~~`GET /student/{id}` の `@PathVariable` には検証を付けていない。
   パス変数の違反時のステータスが未確認で、500に悪化する可能性があるため動画36で扱う。
-  付ける場合は `@Pattern(regexp = ValidationPattern.UUID)` がそのまま使える。
+  付ける場合は `@Pattern(regexp = ValidationPattern.UUID)` がそのまま使える。~~
+  — **2026-11-22 に対応済み**（ADR-0020 Q1・段階6）。
+  予想どおり `ValidationPattern.UUID` をそのまま使えた。
+  ステータスは**400**（500には悪化しなかった）。`HandlerMethodValidationException` が飛び、
+  親クラスの `handleHandlerMethodValidationException` を上書きして文言とログを足した
