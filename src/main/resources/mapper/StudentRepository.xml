@@ -17,9 +17,33 @@
   <!-- 同じメールアドレスを持つ、生きている受講生の件数。
        登録・更新の前にサービス層が呼ぶ（ADR-0020 Q13）。
 
-       is_deleted = false を入れているのは、一意制約と判定基準を揃えるため。
-       制約は生成列 email_key に張ってあり、削除済みの行はIDが混ざるので衝突しない。
-       ここで削除済みを数えると、サービス層が409を返すのにDBは通す食い違いが起きる。
+       ■ email ではなく email_key を引いている（ADR-0026）
+
+       email_key は生成列で、定義は次のとおり。
+         IF(is_deleted, CONCAT(id, '@', email), email)
+
+         生きている行  email_key = email そのもの
+         削除済みの行  email_key = <id>@<email>   ← 素のアドレスと一致しない
+
+       つまり email_key = #{email} だけで「削除済みを除く」が成立する。
+       is_deleted = false を書く必要がない（書くと二重条件になる）。
+
+       この書き方にした理由は性能ではなく、判定基準をDBと一致させるため。
+       一意制約は UNIQUE (email_key) に張ってある。アプリも同じ列を見るので、
+       「アプリは409を返すがDBは通す」という食い違いが構造的に起きなくなる。
+
+       索引が効くのは副産物。email には索引が無いため、以前の
+       「email = ? AND is_deleted = false」は全行走査だった（5000行で type=ALL）。
+       email_key は UNIQUE なので type=const になり、行本体も読まない。
+
+       ■ 注意: この式に依存している
+
+       V4以降で email_key の計算式を変えたら、このSQLも必ず見直すこと。
+       式が変われば「生きている行の間だけで一意」の定義自体が変わるため、
+       アプリの判定も一緒に変わらなければならない。
+       変えずに放置すると、エラーにならず静かに誤った件数を返す。
+
+       ■ MyBatis の記法について
 
        <if> はMyBatisのタグで、SQLではない。SQLを組み立てる段階で評価され、
        DBに送られる時点では消えている。test の中身はJava風の式（OGNL）。
@@ -29,8 +53,7 @@
        XMLでは < が常にタグの始まりと解釈される。SQLでは != と <> は同じ意味。 -->
   <select id="countLivingStudentsByEmail" resultType="int">
     SELECT COUNT(*) FROM students
-    WHERE email = #{email}
-      AND is_deleted = false
+    WHERE email_key = #{email}
     <if test="excludeId != null">
       AND id != #{excludeId}
     </if>
