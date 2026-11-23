@@ -15,32 +15,61 @@ RaiseTech Javaコース 動画21「実際に構築するWebアプリの解説と
 
 ## ER図
 
+**記法の約束: 列コメントの先頭の `*` は `NOT NULL` を表す。** `*` が付いていない列は NULL を許容する。
+ER図の記法に NULL 可否を表す書き方が無いためこの印で代用している。
+**省略した場合の挙動がこれで変わる**（`NOT NULL` の列を省略すると500、NULL許容の列は静かに NULL が入る。ADR-0009）。
+
 ```mermaid
 erDiagram
     students ||--o{ students_courses : "1人が複数コースを受講できる"
 
     students {
-        VARCHAR(36)  id        PK "ID"
-        VARCHAR(100) name         "名前（フルネーム）"
-        VARCHAR(100) kana_name    "フリガナ"
+        VARCHAR(36)  id        PK "* ID"
+        VARCHAR(100) name         "* 名前（フルネーム）"
+        VARCHAR(100) kana_name    "* フリガナ"
         VARCHAR(50)  nickname     "ニックネーム"
-        VARCHAR(255) email        "メールアドレス"
+        VARCHAR(255) email        "* メールアドレス"
         VARCHAR(100) area         "住んでる地域（市区町村）"
         INT          age          "年齢"
         VARCHAR(10)  gender       "性別"
         VARCHAR(255) remark       "備考"
-        BOOLEAN      is_deleted   "削除フラグ（論理削除）"
+        BOOLEAN      is_deleted   "* 削除フラグ（論理削除）。既定値 false"
         VARCHAR(300) email_key UK "一意判定用の生成列。削除済みはIDを混ぜる"
     }
 
     students_courses {
-        VARCHAR(36)  id          PK "ID"
-        VARCHAR(36)  student_id  FK "受講生情報のID"
-        VARCHAR(100) course_name    "コース名"
-        DATE         start_date     "受講開始日"
-        DATE         end_date       "受講修了予定日"
+        VARCHAR(36)  id          PK "* ID"
+        VARCHAR(36)  student_id  FK "* 受講生情報のID"
+        VARCHAR(100) course_name    "* コース名"
+        DATE         start_date     "* 受講開始日"
+        DATE         end_date       "* 受講修了予定日"
     }
 ```
+
+### カーディナリティは「DBが許す形」であって「業務ルール」ではない
+
+`||--o{` は **0件以上**を表す。これは**DBの実態としては正しい**。
+MySQL に「子の行が1件以上あること」を強制する手段が無いためである。
+
+一方で**アプリはコース0件を許していない。**
+
+```
+DB          コース0件の受講生を作れる（制約が無い）
+API         コース0件のリクエストは400で弾かれる（StudentDetail の @NotEmpty）
+```
+
+この差はアプリ側でしか埋められない（ADR-0020 Q9・Q11、ADR-0003）。
+**この図だけを読んで「コース0件が正常系」と判断してはいけない。**
+
+### 図に書けていない制約
+
+記法上表現できないものをここに挙げる。実物の正は `SHOW CREATE TABLE`。
+
+| 制約 | 実物 |
+|---|---|
+| 外部キーの参照動作 | `ON DELETE RESTRICT` / `ON UPDATE RESTRICT`（親を消せない・IDを変えられない） |
+| 索引 | `KEY idx_students_courses_student_id (student_id)` |
+| 生成列 | `email_key`（後述。`INSERT` / `UPDATE` に書くとエラー） |
 
 ## 1対多にした理由
 
