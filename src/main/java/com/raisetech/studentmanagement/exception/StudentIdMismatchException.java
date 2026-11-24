@@ -31,6 +31,8 @@ package com.raisetech.studentmanagement.exception;
  *
  * <p>{@code studentId} が送られてこなかった場合はこの例外になりません。
  * 矛盾していないので、サーバーが親のIDで埋めます。
+ *
+ * <p>{@link StudentNotFoundException} と同じ理由で非検査例外にしています（ADR-0028）。
  */
 public class StudentIdMismatchException extends RuntimeException {
 

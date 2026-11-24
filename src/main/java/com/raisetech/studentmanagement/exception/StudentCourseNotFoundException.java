@@ -21,7 +21,7 @@ package com.raisetech.studentmanagement.exception;
  *
  * <p>HTTPのステータスコードはこのクラスが知りません。404への変換は
  * {@link GlobalExceptionHandler} が行います（ADR-0020 Q20）。
- * {@link StudentNotFoundException} と同じ理由で非検査例外にしています。
+ * {@link StudentNotFoundException} と同じ理由で非検査例外にしています（ADR-0028）。
  */
 public class StudentCourseNotFoundException extends RuntimeException {
 

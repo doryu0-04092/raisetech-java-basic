@@ -163,9 +163,13 @@ public void updateStudent(StudentDetail studentDetail) {
 ### なぜロールバックされるのか
 
 **`@Transactional` の既定のロールバック対象は `RuntimeException` と `Error` だけ。**
+自作の例外4つはすべて `RuntimeException` を継承しているので巻き戻る。
 
-自作の例外4つはすべて `RuntimeException` を継承している。
-**検査例外にしていたら、例外が飛んでもコミットされていた**（詳細は `class-diagram.md`）。
+**検査例外にしていたら、既定の設定では例外が飛んでもコミットされていた**（実測で確認）。
+これは最も危険な形で、**クライアントは500を受け取るのにDBは書き換わっている。**
+
+ただし `@Transactional(rollbackFor = Exception.class)` を付ければ検査例外でも巻き戻る。
+**ロールバックは非検査例外を選ぶ理由ではない。** 理由は ADR-0028 にある。
 
 ## 失敗の分岐の一覧
 

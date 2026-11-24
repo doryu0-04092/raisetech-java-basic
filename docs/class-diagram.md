@@ -175,8 +175,25 @@ classDiagram
 
 ### `RuntimeException` を継承している理由
 
-`@Transactional` の既定のロールバック対象が `RuntimeException` と `Error` だけである。
-検査例外（`Exception` の直接のサブクラス）にすると**例外が飛んでもロールバックされない。**
+**ロールバックではない。** `@Transactional` の既定のロールバック対象が
+`RuntimeException` と `Error` だけであることは事実だが、
+`@Transactional(rollbackFor = Exception.class)` を付ければ検査例外でも巻き戻る。
+**どちらも実測で確認した**（ADR-0028）。
+
+**本当の理由は、呼び出し元に回復の分岐が無いこと。**
+
+```
+呼び出し元は、それを受け取って「別の正常な処理」に進めるか
+    ↓
+進めない  →  非検査例外（扱いを強制しても throws が増えるだけ）
+```
+
+4つとも「ステータスコードを返す」以外にやることが無い。
+加えて、検査例外にすると `throws` が処理しない中間層にまで伝播し、
+ラムダの中（`StudentDetailConverter` の `.stream().map(...)`）では投げられない。
+
+**この選択は ADR-0025 の順序（型 > ドキュメント）に反している。**
+型に置けたものをドキュメントに下げた形で、その穴はテストが入るまで埋まっていない。
 
 ### `ResponseEntityExceptionHandler` を継承している理由
 

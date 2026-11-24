@@ -15,10 +15,23 @@ package com.raisetech.studentmanagement.exception;
  * サービス層をHTTPから切り離し、クライアントに返す文言をハンドラ側に集約するためです
  * （ADR-0020 Q20）。
  *
- * <p><b>非検査例外（{@code RuntimeException} の子）であることが必須です。</b>
- * {@code @Transactional} の既定のロールバック対象は {@code RuntimeException} と
- * {@code Error} のみです。検査例外にすると、複数のINSERTを行う登録処理の途中で投げても
- * <b>それまでの書き込みがコミットされてしまいます。</b>
+ * <p><b>非検査例外（{@code RuntimeException} の子）にしています。</b>
+ * 理由は<b>呼び出し元に回復の分岐が無いこと</b>です。この例外を受け取って
+ * やることは「404を返す」だけで、他の正常な処理に進む道がありません。
+ * 検査例外にして扱いを強制しても、通過するだけの {@code throws} が増えます（ADR-0028）。
+ *
+ * <p><b>ロールバックは理由になりません。</b>
+ * {@code @Transactional} の既定のロールバック対象が {@code RuntimeException} と
+ * {@code Error} のみであることは事実です（実測で確認）。しかし
+ * {@code @Transactional(rollbackFor = Exception.class)} を付ければ検査例外でも
+ * ロールバックされます（これも実測で確認）。<b>この制約は回避可能であり、
+ * 非検査例外を選ぶ決定的な理由ではありません。</b>
+ *
+ * <p><b>代わりに失うもの。</b>
+ * 検査例外ならシグネチャに {@code throws} が現れ、呼び出し元は別の経路の存在を
+ * 忘れられません。非検査例外ではそれが型に現れず、{@code docs/exception-mapping.md}
+ * を読まないと分かりません。ADR-0025 の順序で言えば「型」を捨てて
+ * 「ドキュメント」に置いた形で、<b>その穴はテストが入るまで埋まっていません</b>（ADR-0028）。
  */
 public class StudentNotFoundException extends RuntimeException {
 
