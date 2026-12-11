@@ -39,6 +39,51 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
   `spring-boot-starter-thymeleaf` は現在どこからも使われていない。
   ADR-0007 の段階2でテンプレートを静的HTMLに置き換えた時点で削除する
 - `spring-boot-starter-validation` は**入っていない**。ADR-0009 を採用する場合に必要になる
+
+> **※ テストスライス2件が未導入である（2026-12-12 に確認）。**
+> どちらも**今後テストを行う際に必要になる**ため、導入時は本ADRに追記する。
+>
+> | 必要なもの | 用途 | 状態 |
+> |---|---|---|
+> | `org.springframework.boot:spring-boot-starter-webmvc-test` | `@WebMvcTest`。URLのパス・`@Valid` の付け忘れ・400応答が ProblemDetail の形かを検証する | **未導入** |
+> | `org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0` | `@MybatisTest`。SQLの列名・`WHERE` 句・DB制約を検証する（動画43） | **未導入** |
+>
+> **`@WebMvcTest` は Spring Boot 4 で別の成果物に分かれた。**
+> Boot 3 では `spring-boot-starter-test` に同梱されていたため、宣言なしで使えた。
+> Gradleのキャッシュ内の全jarを検索して `WebMvcTest.class` が0件であることを確認した。
+> 現在同梱されているテストスライスは `@JsonTest` だけである。
+>
+> ```
+> spring-boot-test-autoconfigure-4.1.2.jar
+>   └─ JsonTest.class    ← これだけ
+> ```
+>
+> インポート元も変わっている。
+>
+> ```java
+> // Boot 3
+> import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+> // Boot 4
+> import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+> ```
+>
+> **`@JsonTest` は使わない方針である。**
+> JSONの変換テストは素の `JsonMapper` で書いた（2026-12-12）。
+> 全 `DeserializationFeature` を比較して**差分0件**、`application.yml` に
+> `spring.jackson.*` が**1行もない**ことを確認したため、Springを起動せずに
+> 単体テストとして成立する。`@JsonTest` ができることは `@WebMvcTest` が
+> すべて含むため、導入の機会は来ない見込みである。
+>
+> | | 素の `JsonMapper` | `@JsonTest` | `@WebMvcTest` |
+> |---|---|---|---|
+> | JSONとクラスの階層の一致 | **検証する** | 検証する | 検証する |
+> | 本番の Jackson 設定 | ✗ | 検証する | **検証する** |
+> | URLのパス・`@Valid`・応答の形 | ✗ | ✗ | **検証する** |
+> | Spring の起動 | 不要 | 必要 | 必要 |
+>
+> **`spring.jackson.*` を `application.yml` に追加する場合は、この判断を見直す。**
+> 追加しても素の `JsonMapper` は追従しないため、本番とテストが静かにずれる。
+
 - ローカルDBの認証情報は `${DB_USERNAME:root}` / `${DB_PASSWORD:root}` とフォールバック付き。
   **ローカルDockerコンテナ向けだから許容している。**
   AWS RDS に接続する段階（動画47以降）では、フォールバックを外して環境変数を必須にする
