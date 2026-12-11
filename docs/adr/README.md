@@ -51,7 +51,7 @@
 | [0018](0018-remove-catch-all-exception-handler.md) | 想定外の例外を拾う catch-all ハンドラを削除し、503の振り分けだけを残す | 承認 | 2026-11-20 |
 | [0019](0019-exception-handler-matches-nested-causes.md) | @ExceptionHandler の型一致は原因チェーンにも及ぶ。ADR-0016 の理由記述を訂正する | 承認 | 2026-11-21 |
 | [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 承認 | 2026-11-22 |
-| [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | **提案** | 2026-11-22 |
+| [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | 承認 | 2026-11-22 |
 | [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える | **提案** | 2026-11-22 |
 | [0023](0023-check-preconditions-before-building.md) | 仕組みを作る前に、その仕組みが目的を果たす前提が揃っているかを問う | 承認 | 2026-11-23 |
 | [0024](0024-walk-cause-chain-for-409.md) | 原因チェーンの走査を409にも適用する | 承認 | 2026-11-23 |
