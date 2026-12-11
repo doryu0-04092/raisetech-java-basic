@@ -214,21 +214,19 @@ class StudentServiceTest {
     assertThat(student.getId()).isNull();
   }
 
+  // API経由では @NotBlank で400になり到達しない。到達した場合は呼び出し側のバグで、
+  // 素通りさせるとDBの NOT NULL 違反で500になり原因が追えなくなる。
   @Test
-  void 受講生詳細の登録_メールアドレスがnullの場合は重複チェックをせず登録に進むこと() {
-    // email を設定しない。サービスは null を重複チェックの対象外にしている。
-    // API経由では StudentCreateRequest の @NotBlank があるため到達しない。
-    // サービスはコントローラーの検証に依存しない形にしてある。
+  void 受講生詳細の登録_メールアドレスがnullの場合はNullPointerExceptionを投げること() {
     Student student = new Student();
 
     StudentDetail studentDetail = new StudentDetail();
     studentDetail.setStudent(student);
     studentDetail.setStudentCourses(new ArrayList<>());
 
-    sut.registerStudent(studentDetail);
+    assertThrows(NullPointerException.class, () -> sut.registerStudent(studentDetail));
 
-    verify(repository, never()).countLivingStudentsByEmail(any(), any());
-    verify(repository, times(1)).registerStudent(student);
+    verify(repository, never()).registerStudent(any());
   }
 
   @Test

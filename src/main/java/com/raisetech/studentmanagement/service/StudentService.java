@@ -9,6 +9,7 @@ import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -225,26 +226,19 @@ public class StudentService {
   /**
    * そのメールアドレスが他の生きている受講生に使われていないかを検査します。
    *
-   * <p><b>これは安全装置ではありません。</b>
-   * 数えてから書き込むまでの間に別のリクエストが入ると、両方が「0件」を見て
-   * 両方とも書き込みに進みます（check-then-act）。この隙間はアプリ側では塞げません。
-   * 最後の砦はDBの一意制約で、ここは通常のケースで分かりやすい409を返すためのものです
-   * （ADR-0020 Q13）。
+   * <p>一意性を保証するのはDBの {@code uk_students_email_live} です。
+   * ここは通常のケースで409を返すためのもので、check-then-act の隙間は塞げません
+   * （ADR-0020 Q13、ADR-0026）。
    *
-   * <p><b>削除済みの受講生は数えません。</b>
-   * リポジトリのSQLが生成列 {@code email_key} を引いており、削除済みの行はIDが混ざるため
-   * 素のメールアドレスと一致しません（ADR-0026）。
-   * <b>DBの一意制約も同じ {@code email_key} に張ってあるので、判定基準が同じ列で一致します。</b>
-   *
-   * @param email 調べるメールアドレス。null の場合は検査しません
-   * @param excludeId 数から除くID。更新時は自分自身を除くため自分のIDを渡し、
-   *     登録時は null を渡します
+   * @param email 調べるメールアドレス。<b>null を渡してはいけません</b>
+   * @param excludeId 数から除くID。更新時は自分のID、登録時は null
+   * @throws NullPointerException email が null の場合
    * @throws DuplicateEmailException 他の生きている受講生に使われている場合
    */
   private void verifyEmailIsNotTaken(String email, String excludeId) {
-    if (email == null) {
-      return;
-    }
+    // 素通りさせるとDBの NOT NULL 違反で500になり、原因が
+    // 「DBアクセスに失敗」としか残らない。
+    Objects.requireNonNull(email, "email は必須です。呼び出し側のバグ");
 
     if (repository.countLivingStudentsByEmail(email, excludeId) > 0) {
       throw new DuplicateEmailException(email);
