@@ -1,6 +1,6 @@
 package com.raisetech.studentmanagement.controller;
 
-import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
+import com.raisetech.studentmanagement.controller.request.StudentDetailUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
 import com.raisetech.studentmanagement.validation.ValidationPattern;
@@ -103,7 +103,7 @@ public class StudentController {
    */
   @PostMapping("/updateStudent")
   public ResponseEntity<String> updateStudent(
-      @Valid @RequestBody StudentUpdateRequest request) {
+      @Valid @RequestBody StudentDetailUpdateRequest request) {
     service.updateStudent(request.toStudentDetail());
 
     return ResponseEntity.ok("更新処理が成功しました。");
