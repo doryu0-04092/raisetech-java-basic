@@ -13,8 +13,10 @@ import lombok.Setter;
  * 受講生詳細の更新リクエストです。
  * {@code POST /updateStudent} のボディ全体に対応します。
  *
- * <p><b>JSONの形は従来と同じです。</b> 既存のクライアントとPostmanコレクションを
- * 壊さないため、{@code student} / {@code studentCourses} の入れ子を維持しています。
+ * <p><b>JSONの入れ子に合わせた階層にしてください。</b>
+ * {@code student} に対応するフィールドが無いと、Jackson は中身を読まずに
+ * 黙って捨てます。平坦な構造で実装した際、単体テスト15件が通る一方で
+ * 実際のリクエストは400になりました（ADR-0021）。
  *
  * <pre>
  * {
@@ -22,37 +24,17 @@ import lombok.Setter;
  *   "studentCourses":[ { "id": "...", "courseName": "..." } ]
  * }
  * </pre>
- *
- * <p>既存の3クラスと1対1で対応します。
- *
- * <table border="1">
- *   <caption>対応関係</caption>
- *   <tr><th>リクエスト用</th><th>既存</th></tr>
- *   <tr><td>{@code StudentDetailUpdateRequest}</td><td>{@link StudentDetail}</td></tr>
- *   <tr><td>{@link StudentUpdateRequest}</td>
- *       <td>{@link com.raisetech.studentmanagement.model.Student}</td></tr>
- *   <tr><td>{@link StudentCourseUpdateRequest}</td><td>{@link StudentCourse}</td></tr>
- * </table>
- *
- * <p><b>ADR-0021 の決定（案）のコード例は平坦な形でしたが、採らずに入れ子にしました。</b>
- * 平坦にすると JSON の形が変わり、同ADRが「送る内容は同じ」と書いている前提が
- * 崩れます。2026-12-12 に実際にアプリを起動して確認したところ、平坦な形では
- * {@code student} 配下の値が束縛されず、{@code name} / {@code kanaName} /
- * {@code email} が null として400になりました。
- * <b>単体テストは15件すべて通っていました。</b>オブジェクトの組み立ては検証できても、
- * JSONとの対応は検証できないためです。
  */
 @Getter
 @Setter
 public class StudentDetailUpdateRequest {
 
-  // @Valid を付けないと StudentUpdateRequest 側の制約が一切実行されない。
-  // コントローラーの @Valid はこのクラスの直下しか見ないため、入れ子は個別に指示する。
+  // @Valid が無いと StudentUpdateRequest 側の制約が一切実行されない。
+  // コントローラーの @Valid はこのクラスの直下しか見ない。
   @NotNull(message = "student は必須です")
   @Valid
   private StudentUpdateRequest student;
 
-  // リストの場合、@Valid は要素1つずつに適用される。
   // @NotEmpty は null と空配列の両方を弾く（ADR-0020 Q9・Q11）。
   @NotEmpty(message = "コース情報は1件以上必要です")
   @Valid
@@ -61,16 +43,14 @@ public class StudentDetailUpdateRequest {
   /**
    * 自分の値から {@link StudentDetail} を組み立てて返します。
    *
-   * <p><b>変換をこちら側に置いています。</b>
-   * {@code StudentDetail} 側に {@code from(StudentDetailUpdateRequest)} を作ると、
-   * {@code domain} が {@code controller.request} を参照することになり、
-   * ADR-0011 で解消した依存の逆流が復活します。
+   * <p>変換をこちら側に置いています。{@code StudentDetail} 側に
+   * {@code from(...)} を作ると、{@code domain} が {@code controller.request} を
+   * 参照し、ADR-0011 で解消した依存の逆流が復活します。
    *
    * @return 受講生詳細
    */
   public StudentDetail toStudentDetail() {
-    // @NotEmpty があるためAPI経由では null が来ない。
-    // サービス層が null を許容する作りになっているので、ここでも潰さない。
+    // サービス層が null を許容する作りなので、ここでも潰さない。
     List<StudentCourse> studentCourseList = studentCourses == null ? null
         : studentCourses.stream()
             .map(StudentCourseUpdateRequest::toStudentCourse)

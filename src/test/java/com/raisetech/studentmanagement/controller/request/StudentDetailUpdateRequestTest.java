@@ -26,48 +26,32 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * {@link StudentDetailUpdateRequest} のテストです。
  *
- * <p><b>Springを起動しません。</b> {@code Validation.buildDefaultValidatorFactory()} で
- * Validator を直接作ります。モックもDBも使わないため、ミリ秒で終わります。
+ * <p>Springを起動しません。Validator と {@link JsonMapper} を直接作ります。
  *
- * <p><b>ここが入力検証の責任を持つ唯一の場所です。</b>
- * 分割前は {@code Student} 側の制約が {@code @Valid} の伝播で評価されていましたが、
- * 更新経路では {@link StudentUpdateRequest#toStudent()} が Java コードで
- * {@code Student} を組むため、そちらの制約は<b>一度も評価されません</b>。
- * ADR-0021 段階3 で {@code Student} 側の制約は削除しました。
- *
- * <p><b>検証しているのは3種類です。</b>
+ * <p>検証しているのは3種類です。
  * <ol>
- *   <li>制約が意図通りに発火すること。特に {@code student.id} の必須化は、これが
- *       唯一の固定箇所です。消されてもコンパイルは通り、他のテストも通ります</li>
- *   <li>{@code toStudentDetail()} に詰め替え漏れが無いこと。項目を足して代入を
- *       書き忘れると、その項目だけが静かに更新されなくなります。型では止められません</li>
- *   <li><b>JSON文字列がこのクラスに正しく束縛されること。</b>
- *       {@link JsonMapper} を直接組んで変換します</li>
+ *   <li>制約が発火すること。{@code student.id} の必須化はここが唯一の固定箇所で、
+ *       消してもコンパイルは通り、他のテストも通ります</li>
+ *   <li>{@code toStudentDetail()} に詰め替え漏れが無いこと</li>
+ *   <li>JSON文字列がこのクラスに束縛されること</li>
  * </ol>
  *
- * <p><b>3番目は、実際に起きた事故を受けて足しました（2026-12-12）。</b>
- * 平坦な構造で実装したとき、1番と2番のテスト15件はすべて通る一方で、
- * 実際のリクエストでは {@code student} 配下の値が束縛されず400になりました。
- * <b>オブジェクトを直接組むテストは、Jackson を通らないためです。</b>
+ * <p><b>3番目を消さないでください。</b> オブジェクトを直接組むテストは Jackson を
+ * 通らないため、クラスの階層とJSONの階層のずれが見えません。平坦な構造で実装した際、
+ * 1番と2番の15件は通る一方で実際のリクエストは400になりました（ADR-0021）。
  *
  * <pre>
- * new StudentDetailUpdateRequest()      ← Jackson を通らない。形の不一致が見えない
- * mapper.readValue(json, ...)           ← Jackson を通る。形の不一致で落ちる
+ * new StudentDetailUpdateRequest()  ← Jackson を通らない。形の不一致が見えない
+ * mapper.readValue(json, ...)       ← Jackson を通る。形の不一致で落ちる
  * </pre>
  *
- * <p><b>Spring を使わない理由。</b>
- * {@code @JsonTest} を使えば本番と同じ設定の {@code ObjectMapper} が手に入りますが、
- * Spring のコンテキストが起動し、このクラスが単体テストでなくなります。
- * 2026-12-12 に全 {@code DeserializationFeature} を比較して<b>差分0件</b>、
- * {@code application.yml} に {@code spring.jackson.*} は<b>1行もない</b>ことを
- * 確認したため、素の {@link JsonMapper} で足りると判断しました。
- * {@code spring.jackson.*} を追加する場合は、この判断を見直す必要があります。
+ * <p><b>{@code application.yml} に {@code spring.jackson.*} を追加する場合は、
+ * 素の {@link JsonMapper} を使う判断を見直してください。</b>
+ * 追従しないため本番とテストが静かにずれます。現時点では全
+ * {@code DeserializationFeature} が Spring の設定と一致しています。
  *
- * <p><b>ここで検証できないこと。</b>
- * URLのパス、{@code @Valid} の付け忘れ、400応答が ProblemDetail の形かどうかは
- * 見ていません。これらは {@code @WebMvcTest} の担当ですが、Spring Boot 4 では
- * 別の成果物（{@code spring-boot-starter-webmvc-test}）に分かれており、
- * <b>現在はクラスパスに存在しません</b>（ADR-0002）。
+ * <p>URLのパス、{@code @Valid} の付け忘れ、応答の形は検証していません。
+ * Issue #2 の担当です。
  */
 class StudentDetailUpdateRequestTest {
 

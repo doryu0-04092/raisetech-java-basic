@@ -30,6 +30,7 @@ public interface StudentRepository {
    * {@code is_deleted = false} を書く必要がありません（ADR-0026）。
    * <b>{@code email_key} の計算式を変えたらこのSQLも見直してください。</b>
    * 放置しても例外は出ず、静かに誤った件数を返します。
+   * テストで固定する作業は Issue #1。
    *
    * <p>大文字小文字は区別しません（照合順序 {@code utf8mb4_0900_ai_ci}）。
    *

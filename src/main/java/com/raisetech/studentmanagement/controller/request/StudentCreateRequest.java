@@ -13,37 +13,14 @@ import lombok.Setter;
  * 受講生の登録リクエストです。
  * {@code POST /registerStudent} のボディの {@code student} に対応します。
  *
- * <p><b>サーバーが決める項目はフィールドごと存在しません（ADR-0021）。</b>
- * {@link StudentUpdateRequest} との違いはそこだけです。
+ * <p><b>{@code id} と {@code isDeleted} のフィールドを足してはいけません。</b>
+ * どちらもサーバーが決めます。フィールドが無ければ、送られても値の入る場所が
+ * ありません（ADR-0021。ADR-0020 Q7）。
  *
- * <table border="1">
- *   <caption>更新用との差</caption>
- *   <tr><th>項目</th><th>更新用</th><th>登録用（このクラス）</th><th>理由</th></tr>
- *   <tr><td>{@code id}</td><td>必須</td><td><b>無い</b></td>
- *       <td>サーバーがUUIDを採番する</td></tr>
- *   <tr><td>{@code isDeleted}</td><td>任意</td><td><b>無い</b></td>
- *       <td>登録SQLが false を直書きしている</td></tr>
- * </table>
- *
- * <p><b>フィールドが無いので、送られても値の入る場所がありません。</b>
- * 以前は {@link Student} が登録の入力も兼ねていたため、両方のフィールドが
- * 存在しました。値が入ってしまうので、サービス層で上書きして打ち消していました。
- *
- * <pre>
- * student.setId(UUID.randomUUID().toString());
- * student.setIsDeleted(false);                  ← 上書きで打ち消す
- * </pre>
- *
- * <b>上書きを1行書き忘れると、クライアントの値がそのまま通る状態でした。</b>
- * 実際に {@code isDeleted} の上書きは漏れており、DBは false なのにレスポンスだけが
- * 送られた値を返していました（ADR-0020 Q7。ADR-0023 で検出）。
- * フィールドを持たない作りにすると、書き忘れが脆弱性になりません。
- *
- * <p><b>送られた場合は400ではなく200で無視されます。</b>
- * Jackson から見れば未知の項目で、ADR-0020 Q22 の「未知の項目は無視する」が
- * 適用されます。ADR-0021 の上書き表は Q7 を400と書いていますが、
- * 分割だけでは400になりません。マスアサインメントの防止は200のままでも
- * 達成されます（値の入る場所が無いため）。
+ * <p>以前は {@link Student} が入力も兼ねていたため両方のフィールドがあり、
+ * サービス層の上書きが値を打ち消していました。<b>上書きを1行書き忘れると
+ * クライアントの値が通る状態で、実際に {@code isDeleted} の上書きは
+ * 漏れていました</b>（ADR-0023 で検出）。
  */
 @Getter
 @Setter
@@ -84,13 +61,11 @@ public class StudentCreateRequest {
   /**
    * 自分の値から {@link Student} を組み立てて返します。
    *
-   * <p><b>{@code id} と {@code isDeleted} は設定しません。</b>
-   * どちらもサービス層が設定します。ここで触らないことがこのクラスの目的です。
+   * <p>{@code id} と {@code isDeleted} は設定しません。サービス層が設定します。
    *
-   * <p><b>項目を足したときはここにも代入を足す必要があります。</b>
+   * <p><b>項目を足したらここにも代入を足してください。</b>
    * 書き忘れてもコンパイルエラーにならず、その項目だけが静かに登録されなく
-   * なります。型では止められないため、テストで固定しています
-   * （{@code StudentDetailCreateRequestTest}）。
+   * なります。{@code StudentDetailCreateRequestTest} で固定しています。
    *
    * @return 受講生（{@code id} と {@code isDeleted} は null）
    */

@@ -6,8 +6,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /**
  * 受講生管理システムの起動クラスです。
  */
-// @Configuration + @EnableAutoConfiguration + @ComponentScan = @SpringBootApplication
-// @MapperScan("com.raisetech.studentmanagement.repository") ← Mapperに個別に付けるなら不要
 @SpringBootApplication
 public class Application {
 

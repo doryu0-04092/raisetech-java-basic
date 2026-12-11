@@ -8,15 +8,18 @@ import org.springframework.stereotype.Component;
 
 /**
  * 受講生とコース情報から受講生詳細を組み立てるコンバーターです。
+ *
+ * <p>package-private です。他の層から使う必要が出たら public にします（ADR-0011）。
  */
-// public を付けていないため同じパッケージ（service）からしか参照できない。
-// 他の層から使う必要が出たら public にする。
 @Component
 class StudentDetailConverter {
 
   /**
    * 受講生に紐づくコース情報をマッピングします。
-   * コース情報は受講生に対して複数存在するので、ループを回して受講生詳細情報を組み立てます。
+   *
+   * <p>受講生に紐づかないコースは捨てます。一覧検索ではコース側を全件引くため、
+   * 削除済みの受講生のコースも渡ってきます。ここで絞られることが、
+   * 除外ルールを {@code students} 側の1箇所に持たせられる根拠です。
    *
    * @param students 受講生一覧
    * @param studentCourses 受講生のコース情報一覧

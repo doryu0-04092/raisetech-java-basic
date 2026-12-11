@@ -13,8 +13,9 @@ import lombok.Setter;
  * 受講生詳細の登録リクエストです。
  * {@code POST /registerStudent} のボディ全体に対応します。
  *
- * <p><b>JSONの形は従来と同じです。</b> 既存のクライアントとPostmanコレクションを
- * 壊さないため、{@code student} / {@code studentCourses} の入れ子を維持しています。
+ * <p><b>JSONの入れ子に合わせた階層にしてください。</b>
+ * {@code student} に対応するフィールドが無いと、Jackson は中身を読まずに
+ * 黙って捨てます（ADR-0021）。
  *
  * <pre>
  * {
@@ -23,32 +24,19 @@ import lombok.Setter;
  * }
  * </pre>
  *
- * <p>既存の3クラスと1対1で対応します。
- *
- * <table border="1">
- *   <caption>対応関係</caption>
- *   <tr><th>リクエスト用</th><th>既存</th></tr>
- *   <tr><td>{@code StudentDetailCreateRequest}</td><td>{@link StudentDetail}</td></tr>
- *   <tr><td>{@link StudentCreateRequest}</td>
- *       <td>{@link com.raisetech.studentmanagement.model.Student}</td></tr>
- *   <tr><td>{@link StudentCourseCreateRequest}</td><td>{@link StudentCourse}</td></tr>
- * </table>
- *
- * <p><b>レスポンスは {@link StudentDetail} のままです。</b>
- * サービス層が採番したIDや受講期間を設定して同じインスタンスを返すため、
- * レスポンスの項目は従来と変わりません。分けたのは入力側だけです（ADR-0021）。
+ * <p>レスポンスは {@link StudentDetail} です。サービス層が採番したIDや
+ * 受講期間を設定して同じインスタンスを返します。
  */
 @Getter
 @Setter
 public class StudentDetailCreateRequest {
 
-  // @Valid を付けないと StudentCreateRequest 側の制約が一切実行されない。
-  // コントローラーの @Valid はこのクラスの直下しか見ないため、入れ子は個別に指示する。
+  // @Valid が無いと StudentCreateRequest 側の制約が一切実行されない。
+  // コントローラーの @Valid はこのクラスの直下しか見ない。
   @NotNull(message = "student は必須です")
   @Valid
   private StudentCreateRequest student;
 
-  // リストの場合、@Valid は要素1つずつに適用される。
   // @NotEmpty は null と空配列の両方を弾く（ADR-0020 Q11）。
   @NotEmpty(message = "コース情報は1件以上必要です")
   @Valid
@@ -57,16 +45,14 @@ public class StudentDetailCreateRequest {
   /**
    * 自分の値から {@link StudentDetail} を組み立てて返します。
    *
-   * <p><b>変換をこちら側に置いています。</b>
-   * {@code StudentDetail} 側に {@code from(StudentDetailCreateRequest)} を作ると、
-   * {@code domain} が {@code controller.request} を参照することになり、
-   * ADR-0011 で解消した依存の逆流が復活します。
+   * <p>変換をこちら側に置いています。{@code StudentDetail} 側に
+   * {@code from(...)} を作ると、{@code domain} が {@code controller.request} を
+   * 参照し、ADR-0011 で解消した依存の逆流が復活します。
    *
    * @return 受講生詳細
    */
   public StudentDetail toStudentDetail() {
-    // @NotEmpty があるためAPI経由では null が来ない。
-    // サービス層が null を許容する作りになっているので、ここでも潰さない。
+    // サービス層が null を許容する作りなので、ここでも潰さない。
     List<StudentCourse> studentCourseList = studentCourses == null ? null
         : studentCourses.stream()
             .map(StudentCourseCreateRequest::toStudentCourse)

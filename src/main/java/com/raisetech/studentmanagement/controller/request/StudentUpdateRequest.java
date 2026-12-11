@@ -15,41 +15,21 @@ import lombok.Setter;
  * 受講生の更新リクエストです。
  * {@code POST /updateStudent} のボディの {@code student} に対応します。
  *
- * <p><b>更新専用のクラスです（ADR-0021）。</b>
- * 以前は {@link Student} が「DBの1行」「レスポンス」「登録の入力」「更新の入力」を
- * 兼任していました。同じ項目に正反対の制約が要求されるため、1クラスでは
- * 両方書けませんでした。
- *
- * <table border="1">
- *   <caption>兼任していたときに書けなかった制約</caption>
- *   <tr><th>項目</th><th>登録時に正しい状態</th><th>更新時に正しい状態</th></tr>
- *   <tr><td>{@code id}</td><td>無いこと</td><td><b>あること</b></td></tr>
- * </table>
- *
- * <p><b>{@code id} の必須化が、このクラスを作った直接の目的です。</b>
- * 必須でなかった間、IDを省略した更新リクエストは以下の経路をたどっていました。
- *
- * <pre>
- * id 省略 → 所有者チェックをスキップ
- *        → メール重複チェックに excludeId=null が渡る
- *        → 自分自身の行がカウントされる
- *        → 409「そのメールアドレスは既に使われています」
- * </pre>
- *
- * <b>IDを書き忘れただけで、メールアドレスを疑わせる文言が返っていました。</b>
- * ADR-0029 の基準（リクエスト単体で判断できる検証を先に行う）では、ID欠落は
- * リクエストだけで分かるため400が正しい応答です。
- *
- * <p><b>検証はこのクラスで完結します。</b>
+ * <p><b>入力検証はこのクラスで完結します。</b>
  * {@link #toStudent()} が作る {@link Student} には {@code @Valid} が当たらないため、
- * そちらの制約は評価されません。入力検証の責任はここにあります。
+ * そちらに制約を書いても評価されません（ADR-0021 段階3 で削除済み）。
+ *
+ * <p>登録用（{@link StudentCreateRequest}）との違いは {@code id} と
+ * {@code isDeleted} の2項目です。1クラスでは {@code id} に「無いこと」と
+ * 「あること」を同時に要求できませんでした。
  */
 @Getter
 @Setter
 public class StudentUpdateRequest {
 
   // 更新ではIDが「どの行を更新するか」の指定になるため必須。
-  // 登録用のクラスでは逆に持たない（サーバーが採番する）。
+  // 必須でなかった間、ID省略はメール重複チェックで自分の行が数えられ、
+  // 409「そのメールアドレスは既に使われています」が返っていた（ADR-0021）。
   @NotBlank(message = "IDは必須です")
   @Pattern(regexp = ValidationPattern.UUID, message = "IDはUUID形式で指定してください")
   private String id;
@@ -92,10 +72,9 @@ public class StudentUpdateRequest {
   /**
    * 自分の値から {@link Student} を組み立てて返します。
    *
-   * <p><b>項目を足したときはここにも代入を足す必要があります。</b>
+   * <p><b>項目を足したらここにも代入を足してください。</b>
    * 書き忘れてもコンパイルエラーにならず、その項目だけが静かに更新されなく
-   * なります。型では止められないため、テストで固定しています
-   * （{@code StudentDetailUpdateRequestTest}）。
+   * なります。{@code StudentDetailUpdateRequestTest} で固定しています。
    *
    * @return 受講生
    */

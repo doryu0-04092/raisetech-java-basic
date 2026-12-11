@@ -28,43 +28,30 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 /**
- * StudentService のテストです。
+ * {@link StudentService} のテストです。
  *
- * <p><b>このクラスが検証するのは「経路」だけです。</b>
- * リポジトリとコンバーターはモックなので、SQLの正しさも詰め替えの正しさも見ていません。
- * それぞれ RepositoryTest と ConverterTest の担当です（ADR-0025）。
+ * <p>検証するのは経路だけです。リポジトリとコンバーターはモックなので、
+ * SQLの正しさも詰め替えの正しさも見ていません（ADR-0025）。
  *
- * <p>見ているのは次の3つです。
  * <ul>
  *   <li>リポジトリとコンバーターが、正しい引数で、正しい回数呼ばれたか</li>
  *   <li>サーバーが決める値（ID・削除フラグ・日付）が正しく設定されたか</li>
  *   <li>分岐が正しい例外を投げるか</li>
  * </ul>
  *
- * <p><b>ここで検証できないこと。</b>
- * {@code @Transactional} は Spring のプロキシが作る仕組みなので、モックで組んだ
- * このテストでは何もしていません。例外が飛んだときにDBがロールバックされることは
- * <b>結合テストが入るまで検証できません</b>（ADR-0028 で実測した内容）。
- * また {@code @Valid} も同じ理由で効きません。入力検証はコントローラー層の担当です。
+ * <p><b>{@code @Transactional} は効いていません。</b> Spring のプロキシが作る
+ * 仕組みなので、モックで組んだこのテストでは何もしていません。例外が飛んだときに
+ * ロールバックされることは結合テストが入るまで検証できません（ADR-0028）。
+ * {@code @Valid} も同じ理由で効きません。
  *
  * <p><b>API経由では作れない入力を、あえて渡しているテストがあります。</b>
- * ADR-0021 でリクエスト用のクラスを分けたため、サーバーが決める項目は
- * フィールドごと存在せず、API経由では常に null で届きます。
+ * サービス層をコントローラーの検証に依存させないためです。
  *
- * <table border="1">
- *   <caption>API経由では到達しない入力</caption>
- *   <tr><th>入力</th><th>塞いでいるもの</th></tr>
- *   <tr><td>{@code student.isDeleted} に値が入っている</td>
- *       <td>{@code StudentCreateRequest} にフィールドが無い</td></tr>
- *   <tr><td>{@code student.email} が null</td>
- *       <td>{@code StudentCreateRequest} の {@code @NotBlank}</td></tr>
- *   <tr><td>{@code studentCourses} が null</td>
- *       <td>{@code StudentDetailCreateRequest} の {@code @NotEmpty}</td></tr>
- * </table>
- *
- * <b>サービス層をコントローラーの検証に依存させないため、それでも渡しています。</b>
- * コントローラーの検証が外れたり、サービスが別の場所から呼ばれたりしたときに、
- * サービス単体で正しく振る舞うことを固定しています。
+ * <pre>
+ * student.isDeleted に値がある    StudentCreateRequest にフィールドが無い
+ * student.email が null          StudentCreateRequest の @NotBlank
+ * studentCourses が null         StudentDetailCreateRequest の @NotEmpty
+ * </pre>
  */
 @ExtendWith(MockitoExtension.class)
 class StudentServiceTest {

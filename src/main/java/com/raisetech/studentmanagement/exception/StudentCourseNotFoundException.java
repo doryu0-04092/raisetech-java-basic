@@ -39,7 +39,7 @@ public class StudentCourseNotFoundException extends RuntimeException {
    * 見つからなかったコース情報のIDを返します。
    *
    * <p><b>レスポンスに含めてはいけません。</b> 含めると、存在しないIDと
-   * 他人のIDをクライアント側で見分けられます。
+   * 他人のIDをクライアント側で見分けられます。テストで固定する作業は Issue #2。
    *
    * @return コース情報のID
    */

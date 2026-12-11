@@ -27,38 +27,31 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * {@link StudentDetailCreateRequest} のテストです。
  *
- * <p><b>Springを起動しません。</b> {@code Validation.buildDefaultValidatorFactory()} で
- * Validator を直接作り、JSONの変換は {@link JsonMapper} を直接組みます。
- * モックもDBも使わないため、ミリ秒で終わります。
+ * <p>Springを起動しません。Validator と {@link JsonMapper} を直接作ります。
  *
- * <p><b>更新用のテストとの違いは、「無いこと」の検証が主役である点です。</b>
- * 登録用のクラスは、サーバーが決める6項目のフィールドを持ちません。
- * これは ADR-0020 Q7・Q15 を「約束」から「構造」に変えた結果です。
+ * <p><b>このクラスの主役は「無いこと」の検証です。</b>
+ * 登録用のリクエストクラスは、サーバーが決める6項目のフィールドを持ちません。
+ * これは ADR-0020 Q7・Q15 を約束から構造に変えた結果です。
  *
- * <table border="1">
- *   <caption>フィールドを持たない6項目</caption>
- *   <tr><th>項目</th><th>誰が決めるか</th></tr>
- *   <tr><td>{@code student.id}</td><td>サービス層が {@code UUID.randomUUID()}</td></tr>
- *   <tr><td>{@code student.isDeleted}</td><td>登録SQLが {@code false} を直書き</td></tr>
- *   <tr><td>{@code studentCourses[].id}</td><td>サービス層が {@code UUID.randomUUID()}</td></tr>
- *   <tr><td>{@code studentCourses[].studentId}</td><td>サービス層が親の {@code id}</td></tr>
- *   <tr><td>{@code studentCourses[].startDate}</td><td>サービス層が当日</td></tr>
- *   <tr><td>{@code studentCourses[].endDate}</td><td>サービス層が開始日の1年後</td></tr>
- * </table>
+ * <pre>
+ * student.id / student.isDeleted
+ * studentCourses[].id / studentId / startDate / endDate
+ * </pre>
  *
  * <p><b>「無いこと」はコンパイルエラーでは守れません。</b>
- * 誰かが便利だと思ってフィールドを足しても、コンパイルは通り、他のテストも通ります。
- * 通らなくなるのはこのクラスの {@code サーバーが決める項目は...} のテストだけです。
- * 足した瞬間にマスアサインメントの穴が開くため、ここで固定しています。
+ * 誰かがフィールドを足してもコンパイルは通り、他のテストも通ります。
+ * 落ちるのは {@code サーバーが決める6項目はJSONで送っても無視されること} だけです。
+ * 足した瞬間にマスアサインメントの穴が開きます。
  *
- * <p><b>ここで検証できないこと。</b>
- * URLのパス、{@code @Valid} の付け忘れ、400応答が ProblemDetail の形かどうかは
- * 見ていません。これらは {@code @WebMvcTest} の担当ですが、Spring Boot 4 では
- * 別の成果物（{@code spring-boot-starter-webmvc-test}）に分かれており、
- * <b>現在はクラスパスに存在しません</b>（ADR-0002）。
+ * <p><b>JSON を通すテストを消さないでください。</b> オブジェクトを直接組むテストは
+ * Jackson を通らないため、クラスの階層とJSONの階層のずれが見えません（ADR-0021）。
+ *
+ * <p><b>{@code application.yml} に {@code spring.jackson.*} を追加する場合は、
+ * 素の {@link JsonMapper} を使う判断を見直してください。</b>
  *
  * <p>サーバーが実際に値を設定することは {@code StudentServiceTest} の担当です。
  * ここで見るのは「クライアントが値を送り込めないこと」だけです。
+ * URLのパスと応答の形は Issue #2 の担当です。
  */
 class StudentDetailCreateRequestTest {
 

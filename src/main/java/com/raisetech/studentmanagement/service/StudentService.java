@@ -15,16 +15,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 受講生詳細を扱うサービスです。 検索、登録、更新を行います。
+ * 受講生詳細を扱うサービスです。検索、登録、更新を行います。
+ *
+ * <p>入力検証は行いません。{@code controller.request} 配下のリクエストクラスが
+ * 担当します（ADR-0021）。
  */
-// @Component ← @Service はこれに層の意味を足したもの
 @Service
 public class StudentService {
 
   private final StudentRepository repository;
   private final StudentDetailConverter converter;
 
-  // @Autowired ← コンストラクタが1つなので省略可
   public StudentService(StudentRepository repository,
       StudentDetailConverter converter) {
     this.repository = repository;
@@ -34,11 +35,8 @@ public class StudentService {
   /**
    * 受講生詳細の一覧検索です。
    *
-   * <p><b>検索条件は引数で受け取りません。</b>年齢や地域での絞り込みは未実装です。
-   *
-   * <p><b>ただし無条件の全件取得ではありません。</b>SQL側に「削除済みを除く」という
-   * 固定の条件が入っています。削除済みは「存在しないもの」として扱うためです
-   * （ADR-0020 Q3）。絞り込みの実行はSQL側で、ここでは何も判定していません。
+   * <p>検索条件は受け取りません。「削除済みを除く」の判定はSQL側にあり、
+   * ここには分岐がありません（ADR-0020 Q3）。
    *
    * @return 受講生詳細一覧（削除済みを除く）
    */
@@ -49,20 +47,15 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の登録を行います。 受講生と受講生コース情報を個別に登録し、受講生コース情報には
-   * 受講生を紐づける値とコース開始日・コース終了日を設定します。
+   * 受講生詳細の登録を行います。
    *
-   * <p><b>メールアドレスの重複を先に確認します。</b>
-   * 生きている受講生に同じメールアドレスがあれば409になります（ADR-0020 Q13）。
-   * 削除済みの受講生のメールアドレスは再利用できます（ADR-0020 Q18）。
+   * <p>メールアドレスの重複を先に確認します。生きている受講生に同じものがあれば
+   * 409で、削除済みの受講生のものは再利用できます（ADR-0020 Q13・Q18）。
    *
-   * <p><b>サーバーが決める6項目を、ここで設定します。</b>
+   * <p><b>サーバーが決める6項目をここで設定します。</b>
    * {@code student.id} / {@code student.isDeleted} と、コース側の {@code id} /
    * {@code studentId} / {@code startDate} / {@code endDate} です。
-   * 以前はクライアントが送れる項目だったため、この設定は「上書きして打ち消す」
-   * 意味を持っていました。ADR-0021 段階2 で
-   * {@code StudentCreateRequest} / {@code StudentCourseCreateRequest} から
-   * フィールドを外したため、現在は<b>単に値を入れているだけ</b>です。
+   * リクエストクラスにフィールドが無いため、クライアントの値は届きません。
    *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細（採番したIDを含む）
@@ -76,14 +69,8 @@ public class StudentService {
 
     student.setId(UUID.randomUUID().toString());
 
-    // 登録SQLは is_deleted に false を直書きしている（クライアントの値は使わない）。
-    // ここで同じ値を入れておかないと、レスポンスだけが null を映す。
-    //
-    // この行は以前「クライアントの値を打ち消す」役目も兼ねていた。段階7の実測では
-    // isDeleted:true を送るとDBは false・レスポンスは true という食い違いが出ていた
-    // （ADR-0020 Q7）。ADR-0021 段階2 で StudentCreateRequest から
-    // isDeleted フィールドを外したため、API経由ではその状態が作れなくなった。
-    // 役目はレスポンスの値をDBに合わせることだけになっている。
+    // 登録SQLは is_deleted に false を直書きしている。ここで同じ値を入れないと
+    // レスポンスだけが null を映す（ADR-0020 Q7。段階7で検出した食い違い）。
     student.setIsDeleted(false);
     repository.registerStudent(student);
 
@@ -105,7 +92,9 @@ public class StudentService {
 
   /**
    * 受講生コース情報を登録する際の初期情報を設定します。
-   * 同じ登録で作られるコースの開始日をそろえるため、開始日は呼び出し元から受け取ります。
+   *
+   * <p>同じ登録で作られるコースの開始日をそろえるため、開始日は呼び出し元から
+   * 受け取ります。ここで {@code LocalDate.now()} を呼ぶと件数分ずれる余地が出ます。
    *
    * @param studentCourse 受講生コース情報
    * @param student 紐づけ先の受講生
@@ -120,10 +109,9 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の検索です。 IDに紐づく受講生と、その受講生のコース情報を取得します。
+   * 受講生詳細の検索です。IDに紐づく受講生と、その受講生のコース情報を取得します。
    *
-   * <p><b>削除済みの受講生は見つかりません。</b>存在しないIDを送った場合と同じ扱いで、
-   * どちらも404になります（ADR-0020 Q2・Q4）。
+   * <p>削除済みの受講生は見つかりません。存在しないIDと同じ扱いです（ADR-0020 Q2・Q4）。
    *
    * @param id 受講生ID
    * @return 受講生詳細
@@ -143,54 +131,30 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の更新を行います。 受講生と受講生コース情報をそれぞれ更新します。
+   * 受講生詳細の更新を行います。
    * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
-   * <p><b>処理の順序に意味があります。</b>
+   * <p><b>処理の順序を入れ替えてはいけません。</b>
+   * 重複の検査を先に回すのは、DBを1行も書き換える前に弾くためです（ADR-0029）。
    * <ol>
-   *   <li>メールアドレスの重複を検査する（DBを読むが書かない。409。ADR-0026）</li>
+   *   <li>メールアドレスの重複を検査する（409。ADR-0026）</li>
    *   <li>受講生を更新する（0件なら404）</li>
    *   <li>コース情報を更新する（0件なら404）</li>
    * </ol>
-   * 検査を先に回すのは、DBを1行も書き換える前に弾くためです（ADR-0029）。
    *
-   * <p><b>以前はこの先頭に「リクエスト内部の矛盾を検査する（400）」がありました。</b>
-   * ADR-0021 で更新用のリクエストクラスから {@code studentCourses[].studentId} を
-   * 外したため、親子でIDが食い違うリクエストを作れなくなり、検査対象が消えました。
-   * 他人のコースを書き換えられない保証は、SQLの {@code AND student_id = #{studentId}}
-   * が担っています（ADR-0020 Q8 のSQL層。そちらは残っています）。
+   * <p>受講生の更新が0件になるのは、存在しないIDと削除済みの受講生です
+   * （ADR-0020 Q4・Q19）。IDの省略はコントローラーの {@code @NotBlank} が
+   * 400で弾くためここに来ません（ADR-0021。ADR-0020 Q6 を上書き）。
    *
-   * <p>ADR-0029 の基準（リクエスト単体で判断できる検証を先に行う）は維持されています。
-   * 400の判定がサービスから<b>コントローラーへ移った</b>ためで、順序はむしろ早まりました。
+   * <p>コースの更新が0件になるのは、他人のコースIDと存在しないコースIDです
+   * （ADR-0020 Q8・Q10）。
    *
-   * <p>受講生の更新が0件のときは次の2つがここに入り、404になります。
-   * <ul>
-   *   <li>存在しないIDを送った（ADR-0020 Q4）</li>
-   *   <li>削除済みの受講生を指定した（ADR-0020 Q19）</li>
-   * </ul>
+   * <p>論理削除の操作自体はここを通ります。SQLの条件が見るのは更新前の状態なので、
+   * {@code isDeleted} を true にする更新は成立します。復活はできません（Q18）。
    *
-   * <p><b>IDの省略はここに来ません。</b> コントローラーの {@code @NotBlank} が400で
-   * 弾きます（ADR-0021。ADR-0020 Q6 を上書き）。
-   * {@code StudentUpdateRequest} を経由しない呼び出しでは {@code WHERE id = NULL}
-   * となり、従来どおり0件で404になります。
-   *
-   * <p>コースの更新が0件のときは次の2つがここに入り、やはり404になります。
-   * <ul>
-   *   <li>他人のコースIDを送った（ADR-0020 Q8）</li>
-   *   <li>存在しないコースIDを送った（ADR-0020 Q10）</li>
-   * </ul>
-   *
-   * <p><b>論理削除の操作自体はここを通ります。</b> SQLの条件が見るのは更新前の状態なので、
-   * {@code isDeleted} を true にする更新は成立します。削除済みにした後は
-   * 復活もできません（ADR-0020 Q18）。
-   *
-   * <p><b>送られなかった項目は現在値が維持されます。</b>
-   * 判定はSQLの {@code COALESCE} が行い、ここには分岐がありません（ADR-0009 案C）。
-   * 挙動は全置換（PUT）ではなく部分更新（PATCH）に相当します。
-   * URLを {@code PATCH /student/{id}} に変える案は ADR-0022 にあります。
-   *
-   * <p><b>{@code age} を未入力に戻すことはできません。</b>
-   * {@code COALESCE} が現在値を維持するためです（ADR-0009 の注意点。受け入れ済み）。
+   * <p>送られなかった項目はSQLの {@code COALESCE} が現在値を維持します
+   * （ADR-0009 案C）。そのため {@code age} を未入力に戻すことはできません。
+   * 挙動は全置換（PUT）ではなく部分更新（PATCH）に相当します（ADR-0022）。
    *
    * @param studentDetail 受講生詳細
    * @throws DuplicateEmailException そのメールアドレスが他の受講生に使われている場合
@@ -209,7 +173,7 @@ public class StudentService {
       throw new StudentNotFoundException(student.getId());
     }
 
-    // @NotEmpty（StudentUpdateRequest）があるため、API経由では null が来ない。
+    // @NotEmpty（StudentDetailUpdateRequest）があるため、API経由では null が来ない。
     // サービス層はコントローラーの検証に依存しない形にしておく。
     if (studentCourses == null) {
       return;
