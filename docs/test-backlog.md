@@ -60,14 +60,21 @@ ADR-0025 の「網羅の保証は型・DB制約・テストに移す」の続き
 | C7 | `@Valid` が付いていること（制約違反が400になること） | なし。外しても他のテストは全部通る |
 | C8 | 壊れたJSONの応答に `errorId` が入ること | **未実装。** `HttpMessageNotReadableException` はハンドラを持たず Spring の既定を返す |
 
-### 既存テストで埋められるもの（依存の追加なし）
-
-| # | テスト | 状態 |
-|---|---|---|
-| S1 | `ValidationPattern.UUID` がバージョン4のUUIDを通すこと | 未着手。`@Pattern` の正規表現が無検証 |
-| S2 | `StudentDetailConverter` が受講生とコースを突き合わせること | 未着手。コンバーター専用のテストが無い |
-
 ---
+
+## 書き終えたもの
+
+| # | テスト | 件数 |
+|---|---|---|
+| S1 | `ValidationPatternTest` | 13件 |
+| S2 | `StudentDetailConverterTest` | 7件 |
+
+どちらも依存の追加なしで書けた（2026-12-12）。
+
+**S1 で分かったこと。** `@Pattern` の正規表現の `^` と `$` は冗長である。
+Hibernate Validator の `PatternValidator` が `m.matches()` を呼ぶため、
+部分一致では通らない。外しても挙動は変わらない（変異で確認）。
+コードはそのままにしている（`find()` に変わった場合の保険）。
 
 ## 書いたら消す
 
