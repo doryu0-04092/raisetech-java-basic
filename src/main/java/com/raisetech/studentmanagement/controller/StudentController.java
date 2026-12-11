@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.controller;
 
+import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
 import com.raisetech.studentmanagement.validation.ValidationPattern;
@@ -85,16 +86,25 @@ public class StudentController {
   /**
    * 受講生詳細の更新です。 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
-   * <p>存在しないID・IDの省略・削除済みのIDは、すべて404になります
-   * （ADR-0020 Q4・Q6・Q19）。削除済みを false に戻す復活はできません（Q18）。
+   * <p><b>IDの省略は400になります。</b> 更新専用のリクエストクラスに分けたことで
+   * {@code @NotBlank} を書けるようになりました（ADR-0021。ADR-0020 Q6 を上書き）。
    *
-   * @param studentDetail 受講生詳細
+   * <p>以前の挙動は次の通りで、どちらも原因を示していませんでした。
+   * <ul>
+   *   <li>ADR-0026 より前: {@code WHERE id = NULL} が0件になり<b>404</b></li>
+   *   <li>ADR-0026 以降: 重複チェックが先に走り、自分の行が数えられて<b>409</b></li>
+   * </ul>
+   *
+   * <p>存在しないID・削除済みのIDは404です（ADR-0020 Q4・Q19）。
+   * 削除済みを false に戻す復活はできません（Q18）。
+   *
+   * @param request 受講生詳細の更新内容
    * @return 実行結果
    */
   @PostMapping("/updateStudent")
   public ResponseEntity<String> updateStudent(
-      @Valid @RequestBody StudentDetail studentDetail) {
-    service.updateStudent(studentDetail);
+      @Valid @RequestBody StudentUpdateRequest request) {
+    service.updateStudent(request.toStudentDetail());
 
     return ResponseEntity.ok("更新処理が成功しました。");
   }

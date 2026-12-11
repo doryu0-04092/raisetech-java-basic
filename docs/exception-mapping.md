@@ -12,19 +12,24 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 109 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 153 |
-| `StudentIdMismatchException` | **400** | WARN | `StudentService.verifyCoursesBelongTo` | 235 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 183 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 208 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 264 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 298 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 360 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 352 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 366 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 107 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 151 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 181 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 206 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 234 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 268 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 329 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 321 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 338 |
 
-**ハンドラは8個。** うち2個は親クラスのメソッドの上書き（`@Override`）で、
-6個が `@ExceptionHandler` を付けた新規である。
+> **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
+> 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
+> 親子で受講生IDが食い違うリクエストを作れなくなり、投げる条件が消えた。
+> 他人のコースを書き換えられない保証は SQL の `AND student_id = #{studentId}`
+> が担っており、そちらは残っている（ADR-0020 Q8 のSQL層。404）。
+
+**ハンドラは7個。** うち2個は親クラスのメソッドの上書き（`@Override`）で、
+5個が `@ExceptionHandler` を付けた新規である（2026-12-12 に `StudentIdMismatchException` 用を削除）。
 
 ## ログレベルの決め方
 

@@ -80,8 +80,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       "指定されたコース情報が、その受講生のものとして見つかりません。";
   private static final String MESSAGE_DUPLICATE_EMAIL =
       "そのメールアドレスは既に登録されています。";
-  private static final String MESSAGE_ID_MISMATCH =
-      "リクエスト内の受講生IDが一致していません。";
 
   /**
    * リクエストボディの検証違反の処理です。
@@ -215,34 +213,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_COURSE_NOT_FOUND, errorId,
         request.getRequestURI());
   }
-
-  /**
-   * リクエスト内で受講生IDが食い違っている場合の処理です。
-   *
-   * <p>ログレベルは<b>WARN</b>です。400は「リクエストを作った側に直すべきものがある」
-   * ことを意味し、見た人が対応すべきものに当たるためです。
-   * 検証違反（{@code handleMethodArgumentNotValid}）と同じ基準です。
-   *
-   * <p><b>IDの値はレスポンスに含めていません。</b>
-   * 検証を通っていないクライアント入力のためです（ADR-0020 Q1と同じ理由）。
-   * どの項目が食い違っていたかは文言で伝わるため、値は不要です。
-   *
-   * @param e 発生した例外
-   * @param request 受け取ったリクエスト
-   * @return 400のレスポンス
-   */
-  @ExceptionHandler(StudentIdMismatchException.class)
-  public ProblemDetail handleStudentIdMismatch(StudentIdMismatchException e,
-      HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.warn("[{}] リクエスト内で受講生IDが食い違っている {} {} courseId={} expected={} actual={}",
-        errorId, request.getMethod(), request.getRequestURI(), e.getCourseId(),
-        e.getExpectedStudentId(), e.getActualStudentId());
-
-    return buildProblem(HttpStatus.BAD_REQUEST, MESSAGE_ID_MISMATCH, errorId,
-        request.getRequestURI());
-  }
-
 
   /**
    * メールアドレスの重複の処理です。

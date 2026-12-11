@@ -167,7 +167,6 @@ classDiagram
 
     RuntimeException <|-- StudentNotFoundException
     RuntimeException <|-- StudentCourseNotFoundException
-    RuntimeException <|-- StudentIdMismatchException
     RuntimeException <|-- DuplicateEmailException
 
     ResponseEntityExceptionHandler <|-- GlobalExceptionHandler

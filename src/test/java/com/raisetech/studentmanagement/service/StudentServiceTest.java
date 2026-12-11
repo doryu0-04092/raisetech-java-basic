@@ -12,7 +12,6 @@ import static org.mockito.Mockito.when;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
-import com.raisetech.studentmanagement.exception.StudentIdMismatchException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
@@ -302,47 +301,15 @@ class StudentServiceTest {
   }
 
   @Test
-  void 受講生詳細の更新_他人のコースを指定した場合はStudentIdMismatchExceptionを投げること() {
+  void 受講生詳細の更新_コースの受講生IDはサーバーが親のIDで埋めること() {
     Student student = new Student();
     student.setId("id-1");
     student.setEmail("a@example.com");
 
     StudentCourse course = new StudentCourse();
     course.setId("course-1");
-    course.setStudentId("id-2");        // 他人の受講生ID
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
-    StudentIdMismatchException actual =
-        assertThrows(StudentIdMismatchException.class, () -> sut.updateStudent(studentDetail));
-
-    assertThat(actual.getCourseId()).isEqualTo("course-1");
-    assertThat(actual.getExpectedStudentId()).isEqualTo("id-1");
-    assertThat(actual.getActualStudentId()).isEqualTo("id-2");
-
-    // 所有者チェックが最初にあるので、重複チェックにも更新にも到達していないこと。
-    // これは「400 が 409 より優先される」より強い主張になる。
-    // メール重複（409）の判定そのものが実行されないので、メールが重複していようが
-    // いまいが、結果は必ず 400 になる。
-    //
-    // 所有者チェック（400）が先に来る理由は ADR-0029 にある。
-    // リクエスト単体で判断できる検証を、DBの状態が必要な検証より先に行う。
-    verify(repository, never()).countLivingStudentsByEmail(any(), any());
-    verify(repository, never()).updateStudent(any());
-    verify(repository, never()).updateStudentCourse(any());
-  }
-
-  @Test
-  void 受講生詳細の更新_コースの受講生IDがnullの場合は違反とせずサーバーが埋めること() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("a@example.com");
-
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    // studentId を設定しない。クライアントは送らなくてよい（サーバーが埋める）。
+    // studentId を設定しない。StudentCourseUpdateRequest にこの項目は無いため、
+    // API経由では常に null で届く（ADR-0021）。
 
     StudentDetail studentDetail = new StudentDetail();
     studentDetail.setStudent(student);
@@ -354,37 +321,9 @@ class StudentServiceTest {
 
     sut.updateStudent(studentDetail);
 
-    // 所有者チェックで落とさず、サーバー側で受講生IDを埋めたこと
+    // 親の受講生IDがコース情報に設定されたこと。SQLの AND student_id がこの値を使う
     verify(repository, times(1)).updateStudentCourse(courseCaptor.capture());
     assertThat(courseCaptor.getValue().getStudentId()).isEqualTo("id-1");
-  }
-
-  @Test
-  void 受講生詳細の更新_受講生IDがnullの場合は所有者チェックをスキップすること() {
-    // 比較相手が無いので所有者チェックを行わない（ADR-0020 Q6）。
-    // 実装 228 行目の明示的なスキップを検証する。
-    Student student = new Student();   // id を設定しない
-    student.setEmail("a@example.com");
-
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    course.setStudentId("id-2");       // 食い違っているが、違反にならないこと
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
-    when(repository.countLivingStudentsByEmail("a@example.com", null)).thenReturn(0);
-    when(repository.updateStudent(student)).thenReturn(1);
-    when(repository.updateStudentCourse(course)).thenReturn(1);
-
-    // StudentIdMismatchException が飛ばず、更新まで到達すること。
-    // 実際のDBでは id = NULL は0件なので404になるが、それは副作用であって
-    // 実装された分岐ではない。ここで見たいのはスキップしたことだけなので
-    // 更新は成功させている。
-    sut.updateStudent(studentDetail);
-
-    verify(repository, times(1)).updateStudent(student);
   }
 
   @Test
@@ -395,7 +334,7 @@ class StudentServiceTest {
 
     StudentCourse course = new StudentCourse();
     course.setId("course-1");
-    course.setStudentId("id-1");       // 所有者チェックは通す
+    course.setStudentId("id-1");       // サービスが上書きするので値は影響しない
 
     StudentDetail studentDetail = new StudentDetail();
     studentDetail.setStudent(student);
