@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.controller;
 
+import com.raisetech.studentmanagement.controller.request.StudentDetailCreateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentDetailUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
@@ -72,13 +73,24 @@ public class StudentController {
   /**
    * 受講生詳細の登録です。 採番したIDを含む登録結果を返します。
    *
-   * @param studentDetail 受講生詳細
-   * @return 登録した受講生詳細
+   * <p><b>サーバーが決める項目は受け取りません（ADR-0021。ADR-0020 Q7 を上書き）。</b>
+   * {@code id} / {@code isDeleted} / コース側の {@code id} / {@code studentId} /
+   * {@code startDate} / {@code endDate} はリクエストクラスにフィールドが無いため、
+   * 送られても値の入る場所がありません。
+   *
+   * <p><b>送った場合は400ではなく200で無視されます。</b>
+   * Jackson から見れば未知の項目で、ADR-0020 Q22 の扱いになります。
+   * 400にするには未知項目を拒否する設定が別途必要です。
+   *
+   * <p>レスポンスは {@link StudentDetail} のままで、項目は従来と変わりません。
+   *
+   * @param request 受講生詳細の登録内容
+   * @return 登録した受講生詳細（採番したIDを含む）
    */
   @PostMapping("/registerStudent")
   public ResponseEntity<StudentDetail> registerStudent(
-      @Valid @RequestBody StudentDetail studentDetail) {
-    StudentDetail responseStudentDetail = service.registerStudent(studentDetail);
+      @Valid @RequestBody StudentDetailCreateRequest request) {
+    StudentDetail responseStudentDetail = service.registerStudent(request.toStudentDetail());
 
     return ResponseEntity.ok(responseStudentDetail);
   }

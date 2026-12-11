@@ -55,6 +55,14 @@ public class StudentService {
    * 生きている受講生に同じメールアドレスがあれば409になります（ADR-0020 Q13）。
    * 削除済みの受講生のメールアドレスは再利用できます（ADR-0020 Q18）。
    *
+   * <p><b>サーバーが決める6項目を、ここで設定します。</b>
+   * {@code student.id} / {@code student.isDeleted} と、コース側の {@code id} /
+   * {@code studentId} / {@code startDate} / {@code endDate} です。
+   * 以前はクライアントが送れる項目だったため、この設定は「上書きして打ち消す」
+   * 意味を持っていました。ADR-0021 段階2 で
+   * {@code StudentCreateRequest} / {@code StudentCourseCreateRequest} から
+   * フィールドを外したため、現在は<b>単に値を入れているだけ</b>です。
+   *
    * @param studentDetail 受講生詳細
    * @return 登録した受講生詳細（採番したIDを含む）
    * @throws DuplicateEmailException そのメールアドレスが既に使われている場合
@@ -68,13 +76,17 @@ public class StudentService {
     student.setId(UUID.randomUUID().toString());
 
     // 登録SQLは is_deleted に false を直書きしている（クライアントの値は使わない）。
-    // ここで同じ値を入れておかないと、レスポンスだけが送られた値を映す。
-    // 段階7の実測で、isDeleted:true を送るとDBは false・レスポンスは true という
-    // 食い違いが出ていた（ADR-0020 Q7）。
+    // ここで同じ値を入れておかないと、レスポンスだけが null を映す。
+    //
+    // この行は以前「クライアントの値を打ち消す」役目も兼ねていた。段階7の実測では
+    // isDeleted:true を送るとDBは false・レスポンスは true という食い違いが出ていた
+    // （ADR-0020 Q7）。ADR-0021 段階2 で StudentCreateRequest から
+    // isDeleted フィールドを外したため、API経由ではその状態が作れなくなった。
+    // 役目はレスポンスの値をDBに合わせることだけになっている。
     student.setIsDeleted(false);
     repository.registerStudent(student);
 
-    // @NotEmpty（StudentUpdateRequest）があるため、API経由では null が来ない。
+    // @NotEmpty（StudentDetailCreateRequest）があるため、API経由では null が来ない。
     // サービス層はコントローラーの検証に依存しない形にしておく。
     if (studentDetail.getStudentCourses() == null) {
       return studentDetail;
