@@ -46,6 +46,25 @@ import org.mockito.junit.jupiter.MockitoExtension;
  * このテストでは何もしていません。例外が飛んだときにDBがロールバックされることは
  * <b>結合テストが入るまで検証できません</b>（ADR-0028 で実測した内容）。
  * また {@code @Valid} も同じ理由で効きません。入力検証はコントローラー層の担当です。
+ *
+ * <p><b>API経由では作れない入力を、あえて渡しているテストがあります。</b>
+ * ADR-0021 でリクエスト用のクラスを分けたため、サーバーが決める項目は
+ * フィールドごと存在せず、API経由では常に null で届きます。
+ *
+ * <table border="1">
+ *   <caption>API経由では到達しない入力</caption>
+ *   <tr><th>入力</th><th>塞いでいるもの</th></tr>
+ *   <tr><td>{@code student.isDeleted} に値が入っている</td>
+ *       <td>{@code StudentCreateRequest} にフィールドが無い</td></tr>
+ *   <tr><td>{@code student.email} が null</td>
+ *       <td>{@code StudentCreateRequest} の {@code @NotBlank}</td></tr>
+ *   <tr><td>{@code studentCourses} が null</td>
+ *       <td>{@code StudentDetailCreateRequest} の {@code @NotEmpty}</td></tr>
+ * </table>
+ *
+ * <b>サービス層をコントローラーの検証に依存させないため、それでも渡しています。</b>
+ * コントローラーの検証が外れたり、サービスが別の場所から呼ばれたりしたときに、
+ * サービス単体で正しく振る舞うことを固定しています。
  */
 @ExtendWith(MockitoExtension.class)
 class StudentServiceTest {
@@ -146,7 +165,10 @@ class StudentServiceTest {
   void 受講生詳細の登録_IDが採番され削除フラグがfalseで登録されること() {
     Student student = new Student();
     student.setEmail("a@example.com");
-    student.setIsDeleted(true);        // 送られてきても無視されるべき値
+    // API経由ではこの状態を作れない。StudentCreateRequest に isDeleted フィールドが
+    // 無いため、常に null で届く（ADR-0021 段階2）。サービスが入力を見ずに
+    // false を入れることを固定するため、あえて true を渡している。
+    student.setIsDeleted(true);
 
     StudentDetail studentDetail = new StudentDetail();
     studentDetail.setStudent(student);
@@ -162,7 +184,9 @@ class StudentServiceTest {
 
     assertThat(captured.getId()).isNotNull();
     assertThat(captured.getId()).hasSize(36);          // UUIDの文字数
-    assertThat(captured.getIsDeleted()).isFalse();     // 送られた true を無視したこと
+    // 入力の true ではなく false になったこと。レスポンスとDBを一致させる
+    // （ADR-0020 Q7。段階7で見つかった食い違いの再発防止）
+    assertThat(captured.getIsDeleted()).isFalse();
   }
 
   @Test
@@ -193,8 +217,8 @@ class StudentServiceTest {
   @Test
   void 受講生詳細の登録_メールアドレスがnullの場合は重複チェックをせず登録に進むこと() {
     // email を設定しない。サービスは null を重複チェックの対象外にしている。
-    // API経由では @NotBlank があるため到達しないが、サービスは
-    // コントローラーの検証に依存しない形にしてある。
+    // API経由では StudentCreateRequest の @NotBlank があるため到達しない。
+    // サービスはコントローラーの検証に依存しない形にしてある。
     Student student = new Student();
 
     StudentDetail studentDetail = new StudentDetail();
