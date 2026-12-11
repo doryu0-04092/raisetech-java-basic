@@ -97,9 +97,27 @@ classDiagram
 
     class Student
     class StudentCourse
+    class StudentDetailCreateRequest {
+        +StudentCreateRequest student
+        +List~StudentCourseCreateRequest~ studentCourses
+        +toStudentDetail() StudentDetail
+    }
+
+    class StudentDetailUpdateRequest {
+        +StudentUpdateRequest student
+        +List~StudentCourseUpdateRequest~ studentCourses
+        +toStudentDetail() StudentDetail
+    }
+
+    class StudentCreateRequest
+    class StudentUpdateRequest
+    class StudentCourseCreateRequest
+    class StudentCourseUpdateRequest
     class ValidationPattern
 
     StudentController --> StudentService
+    StudentController ..> StudentDetailCreateRequest
+    StudentController ..> StudentDetailUpdateRequest
     StudentController ..> StudentDetail
     StudentController ..> ValidationPattern
     StudentService --> StudentRepository
@@ -112,8 +130,14 @@ classDiagram
     StudentRepository ..> StudentCourse
     StudentDetail o-- Student
     StudentDetail o-- StudentCourse
-    Student ..> ValidationPattern
-    StudentCourse ..> ValidationPattern
+    StudentDetailCreateRequest o-- StudentCreateRequest
+    StudentDetailCreateRequest o-- StudentCourseCreateRequest
+    StudentDetailUpdateRequest o-- StudentUpdateRequest
+    StudentDetailUpdateRequest o-- StudentCourseUpdateRequest
+    StudentDetailCreateRequest ..> StudentDetail
+    StudentDetailUpdateRequest ..> StudentDetail
+    StudentUpdateRequest ..> ValidationPattern
+    StudentCourseUpdateRequest ..> ValidationPattern
 ```
 
 
@@ -124,12 +148,18 @@ classDiagram
 ## 層の構成
 
 ```
-controller/  StudentController          HTTPの入口。検証と変換だけ
+controller/  StudentController          HTTPの入口。変換だけ
+  request/   StudentDetailCreateRequest 登録の入り口。ここが検証する
+             StudentCreateRequest
+             StudentCourseCreateRequest
+             StudentDetailUpdateRequest 更新の入り口。ここが検証する
+             StudentUpdateRequest
+             StudentCourseUpdateRequest
 service/     StudentService             業務の判断。例外を投げる側
              StudentDetailConverter     2つのリストを突き合わせる（package-private）
 repository/   StudentRepository         DBアクセス。MyBatisのインターフェース
-domain/      StudentDetail              受講生 + コースのまとまり
-model/       Student, StudentCourse     テーブル1行に対応
+domain/      StudentDetail              受講生 + コースのまとまり。制約なし
+model/       Student, StudentCourse     テーブル1行に対応。制約なし
 validation/  ValidationPattern          正規表現の定数置き場
 exception/   例外4つ + GlobalExceptionHandler
 ```

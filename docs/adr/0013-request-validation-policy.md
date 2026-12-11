@@ -51,6 +51,35 @@ NULL許容列なら静かに値が消えていた（ADR-0009）。
 
 コントローラーの2つの `@RequestBody` 引数に `@Valid` を付ける。
 
+> **※ ADR-0021 段階3。2026-12-12 に、上表の制約は `Student` / `StudentCourse` /
+> `StudentDetail` から全て削除した。本文は当時の事実として残す。**
+>
+> **検証の内容は変わっていない。置き場所だけが変わった。**
+> リクエスト用のクラスを用途ごとに分けたため、モデル側の制約は
+> どの経路からも実行されなくなった。実行されない制約を残すと、
+> 読む人に効いていない保証を信じさせる。
+>
+> | 制約の置き場所 | 検証する内容 |
+> |---|---|
+> | `StudentCreateRequest` | 登録時の `student`（`id` / `isDeleted` のフィールド自体が無い） |
+> | `StudentUpdateRequest` | 更新時の `student`（`id` は **`@NotBlank` で必須**） |
+> | `StudentCourseCreateRequest` | 登録時のコース（`courseName` のみ） |
+> | `StudentCourseUpdateRequest` | 更新時のコース（`id` + `courseName`） |
+> | `StudentDetailCreateRequest` / `StudentDetailUpdateRequest` | `@NotNull` + `@NotEmpty` + `@Valid` |
+>
+> **上表との差は3点。**
+>
+> 1. `student.id` の「通る（登録のため）」が解消した。登録用にはフィールドが無く、
+>    更新用は `@NotBlank` で必須。1クラスで両立できなかった原因が消えた
+>    （ADR-0020 Q6 を上書き）。
+> 2. `studentCourses[].studentId` / `startDate` / `endDate` の `@Pattern` と
+>    「なし」が消えた。フィールドごと無い（ADR-0020 Q7・Q15 が構造になった）。
+> 3. `studentCourses[].id` は登録用には無く、更新用では `@NotBlank` + `@Pattern` で必須。
+>
+> **「`@Pattern` は null を素通りさせる」という下記の理由は現在も有効である。**
+> `@NotBlank` が付いていない項目の null は通る。その性質を前提に、
+> 必須にしたい項目には `@NotBlank` を明示している。
+
 ## 理由
 
 - **`@NotNull` / `@NotBlank` を付けた3項目（`name` / `kanaName` / `courseName`）は、
