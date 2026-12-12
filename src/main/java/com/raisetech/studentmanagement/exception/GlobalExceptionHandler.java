@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -34,9 +35,10 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * 全コントローラーの例外をHTTPレスポンスに変換します。
  *
- * <p>扱うのは7つです。対応表は {@code docs/exception-mapping.md} にあります。
+ * <p>扱うのは8つです。対応表は {@code docs/exception-mapping.md} にあります。
  * <ul>
  *   <li>リクエストボディの検証違反（400）</li>
+ *   <li>リクエストボディを読み取れない（400）</li>
  *   <li>パス変数・クエリパラメータの検証違反（400）</li>
  *   <li>対象の受講生が存在しない（404）</li>
  *   <li>対象のコース情報がその受講生のものとして存在しない（404）</li>
@@ -67,6 +69,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_SERVER_ERROR = "サーバー内部でエラーが発生しました。";
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
   private static final String MESSAGE_BAD_REQUEST = "リクエストの内容が正しくありません。";
+  private static final String MESSAGE_MALFORMED_BODY =
+      "リクエストの形式が正しくありません。JSONの構文を確認してください。";
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
   private static final String MESSAGE_STUDENT_NOT_FOUND_WITH_ID =
       "指定されたIDの受講生が見つかりません: %s";
@@ -135,6 +139,40 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         errorId, describeRequest(request), allViolationsForLog(ex));
 
     ProblemDetail problem = buildProblem(status, firstMessage(ex), errorId,
+        requestPath(request));
+    return handleExceptionInternal(ex, problem, headers, status, request);
+  }
+
+  /**
+   * リクエストボディを読めなかった場合の処理です。
+   *
+   * <p>上書きしないと、文言が英語の既定値（{@code "Failed to read request"}）になり、
+   * {@code errorId} も付かず、ログに1件も出ません。突き合わせる相手が存在しないため、
+   * 「400が返った」以上のことが調査できません（Issue #3）。
+   *
+   * <p><b>{@code ex.getMessage()} をレスポンスに入れてはいけません。</b>
+   * Jacksonのメッセージには行番号・列番号に加えて、クライアントが送った本文の
+   * 断片が含まれます。ログにだけ出します。
+   *
+   * <p><b>親クラスの {@code handleExceptionInternal} を通してください。</b>
+   * {@code handleMethodArgumentNotValid} と同じ理由です。
+   *
+   * @param ex 発生した読み取り失敗
+   * @param headers レスポンスヘッダー
+   * @param status 親クラスが決めたステータス（400）
+   * @param request 受け取ったリクエスト
+   * @return 400のレスポンス
+   */
+  @Override
+  protected ResponseEntity<Object> handleHttpMessageNotReadable(
+      HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status,
+      WebRequest request) {
+
+    String errorId = newErrorId();
+    LOG.warn("[{}] リクエストボディを読み取れない {}: {}",
+        errorId, describeRequest(request), ex.getMostSpecificCause().getMessage());
+
+    ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, errorId,
         requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }

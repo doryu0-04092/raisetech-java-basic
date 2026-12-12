@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った仕組みの一覧。
 
-**この表の目的は、`GlobalExceptionHandler`（619行）を上から追わずに
+**この表の目的は、`GlobalExceptionHandler`（524行）を上から追わずに
 「この例外は何番になるか」「このステータスはどこから出ているか」を引けるようにすること。**
 
 実装は `src/main/java/com/raisetech/studentmanagement/exception/GlobalExceptionHandler.java`。
@@ -12,15 +12,16 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 107 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 151 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 181 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 206 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 234 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 268 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 329 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 321 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 338 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 111 |
+| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 177 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 143 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 196 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 219 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 240 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 266 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 311 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 303 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 317 |
 
 > **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
 > 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
@@ -28,7 +29,7 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 > 他人のコースを書き換えられない保証は SQL の `AND student_id = #{studentId}`
 > が担っており、そちらは残っている（ADR-0020 Q8 のSQL層。404）。
 
-**ハンドラは7個。** うち2個は親クラスのメソッドの上書き（`@Override`）で、
+**ハンドラは8個。** うち3個は親クラスのメソッドの上書き（`@Override`）で、
 5個が `@ExceptionHandler` を付けた新規である（2026-12-12 に `StudentIdMismatchException` 用を削除）。
 
 ## ログレベルの決め方
@@ -214,6 +215,36 @@ if (hasCause(e, DuplicateKeyException.class)) {   // 自分でたどる
 呼び出し元は例外の経路を忘れられない。非検査例外ではそれが型に現れないため、
 **この表を読まないと分からない。** ADR-0025 の順序（型 > ドキュメント）に反した形で、
 穴が埋まるのは `src/test` ができてからである。
+
+## 壊れたJSONの400（2026-12-12 実測）
+
+`handleHttpMessageNotReadable` を上書きする前は、400と `ProblemDetail` は返っていたが
+`errorId`・`timestamp`・`instance` が無く、ログが1行も出ていなかった。
+突き合わせる相手が存在しないため「400が返った」以上のことが調査できなかった（Issue #3）。
+
+ポート8081で起動し、`POST /registerStudent` に4パターン送った結果。
+
+| 送った内容 | ステータス | detail | ログ |
+|---|---|---|---|
+| 配列の閉じ括弧が無い | 400 | 固定文言 | WARN 1件 |
+| `studentCourses` が配列でなくオブジェクト | 400 | 固定文言 | WARN 1件 |
+| JSONですらない文字列 | 400 | 固定文言 | WARN 1件 |
+| プロパティ名の位置に `,` | 400 | 固定文言 | WARN 1件 |
+
+4件とも `Content-Type: application/problem+json`、`instance: /registerStudent`、
+`errorId` 8文字、`timestamp` がISO-8601で付いた。`detail` は4件とも同じ固定文言で、
+Jacksonのメッセージ・クラス名・行番号・送った本文の断片はいずれも含まれなかった。
+`errorId` はレスポンスとログで一致した。
+
+**副産物: Jackson 3 は既定で `StreamReadFeature.INCLUDE_SOURCE_IN_LOCATION` が無効である。**
+ログの `at [Source: ...]` が `REDACTED` になり、本文そのものは出ない。
+ただし**解釈できなかったトークンは例外メッセージ本体に入る**（実測で
+`Unrecognized token 'これはJSONではない'` が出た）。本文の断片がログに残り得る点は
+`allViolationsForLog` と同じ扱いで、レスポンス側には出さないことで担保している。
+
+**自動テストは未実装。** 依存（`spring-boot-starter-webmvc-test`）が無いため、
+この実測値を固定するテストは Issue #2 の `@WebMvcTest` 導入後に書く。
+それまでこの節が唯一の記録である。
 
 ## この表の更新ルール
 
