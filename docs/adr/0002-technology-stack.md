@@ -69,7 +69,7 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
 >
 > **`@JsonTest` は使わない方針である。**
 > JSONの変換テストは素の `JsonMapper` で書いた（2026-12-12）。
-> 全 `DeserializationFeature` を比較して**差分0件**、`application.yml` に
+> 全 `DeserializationFeature` を比較して**差分0件**、`application.properties` に
 > `spring.jackson.*` が**1行もない**ことを確認したため、Springを起動せずに
 > 単体テストとして成立する。`@JsonTest` ができることは `@WebMvcTest` が
 > すべて含むため、導入の機会は来ない見込みである。
@@ -81,7 +81,7 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
 > | URLのパス・`@Valid`・応答の形 | ✗ | ✗ | **検証する** |
 > | Spring の起動 | 不要 | 必要 | 必要 |
 >
-> **`spring.jackson.*` を `application.yml` に追加する場合は、この判断を見直す。**
+> **`spring.jackson.*` を `application.properties` に追加する場合は、この判断を見直す。**
 > 追加しても素の `JsonMapper` は追従しないため、本番とテストが静かにずれる。
 
 - ローカルDBの認証情報は `${DB_USERNAME:root}` / `${DB_PASSWORD:root}` とフォールバック付き。

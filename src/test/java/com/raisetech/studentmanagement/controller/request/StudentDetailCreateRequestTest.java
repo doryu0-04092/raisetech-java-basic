@@ -46,7 +46,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>JSON を通すテストを消さないでください。</b> オブジェクトを直接組むテストは
  * Jackson を通らないため、クラスの階層とJSONの階層のずれが見えません（ADR-0021）。
  *
- * <p><b>{@code application.yml} に {@code spring.jackson.*} を追加する場合は、
+ * <p><b>{@code application.properties} に {@code spring.jackson.*} を追加する場合は、
  * 素の {@link JsonMapper} を使う判断を見直してください。</b>
  *
  * <p>サーバーが実際に値を設定することは {@code StudentServiceTest} の担当です。

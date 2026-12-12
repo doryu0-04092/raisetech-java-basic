@@ -45,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * mapper.readValue(json, ...)       ← Jackson を通る。形の不一致で落ちる
  * </pre>
  *
- * <p><b>{@code application.yml} に {@code spring.jackson.*} を追加する場合は、
+ * <p><b>{@code application.properties} に {@code spring.jackson.*} を追加する場合は、
  * 素の {@link JsonMapper} を使う判断を見直してください。</b>
  * 追従しないため本番とテストが静かにずれます。現時点では全
  * {@code DeserializationFeature} が Spring の設定と一致しています。
