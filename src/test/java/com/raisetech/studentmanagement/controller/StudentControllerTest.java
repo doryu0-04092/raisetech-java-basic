@@ -60,10 +60,10 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @WebMvcTest(StudentController.class)
 class StudentControllerTest {
 
-  private static final String 正しいID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
-  private static final String コースID = "7f8a9b0c-1d2e-4f30-8a1b-000000000001";
+  private static final String VALID_ID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+  private static final String COURSE_ID = "7f8a9b0c-1d2e-4f30-8a1b-000000000001";
 
-  private static final String 登録用JSON = """
+  private static final String CREATE_JSON = """
       {
         "student": {
           "name": "山田太郎",
@@ -81,7 +81,7 @@ class StudentControllerTest {
       }
       """;
 
-  private static final String 更新用JSON = """
+  private static final String UPDATE_JSON = """
       {
         "student": {
           "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -106,9 +106,9 @@ class StudentControllerTest {
   @MockitoBean
   private StudentService service;
 
-  private MockHttpServletResponse 更新を実行する() throws Exception {
+  private MockHttpServletResponse performUpdate() throws Exception {
     return mockMvc.perform(post("/updateStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(更新用JSON))
+            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
         .andReturn().getResponse();
   }
 
@@ -117,17 +117,17 @@ class StudentControllerTest {
 
   @Test
   void 存在しないコースの404に受講生IDとコースIDを含めないこと() throws Exception {
-    doThrow(new StudentCourseNotFoundException(コースID, 正しいID))
+    doThrow(new StudentCourseNotFoundException(COURSE_ID, VALID_ID))
         .when(service).updateStudent(any());
 
-    MockHttpServletResponse response = 更新を実行する();
+    MockHttpServletResponse response = performUpdate();
     String body = response.getContentAsString();
 
     assertThat(response.getStatus()).isEqualTo(404);
     // 含めると「存在しないID」と「他人のID」をクライアント側で見分けられる。
     // 認証が無いため、UUIDの推測困難性が認可の代わりをしている（ADR-0015）。
-    assertThat(body).doesNotContain(コースID);
-    assertThat(body).doesNotContain(正しいID);
+    assertThat(body).doesNotContain(COURSE_ID);
+    assertThat(body).doesNotContain(VALID_ID);
   }
 
   @Test
@@ -135,7 +135,7 @@ class StudentControllerTest {
     doThrow(new DuplicateEmailException("yamada@example.com"))
         .when(service).updateStudent(any());
 
-    MockHttpServletResponse response = 更新を実行する();
+    MockHttpServletResponse response = performUpdate();
 
     assertThat(response.getStatus()).isEqualTo(409);
     // 送ってきた本人には自明だが、他人のアドレスの存在を問い合わせる手段になる。
@@ -148,7 +148,7 @@ class StudentControllerTest {
         "Table 'raisetech.students' doesn't exist; SQL: SELECT * FROM students"))
         .when(service).updateStudent(any());
 
-    MockHttpServletResponse response = 更新を実行する();
+    MockHttpServletResponse response = performUpdate();
     String body = response.getContentAsString();
 
     assertThat(response.getStatus()).isEqualTo(500);
@@ -162,11 +162,11 @@ class StudentControllerTest {
 
   @Test
   void 検証違反の400に違反した値を含めないこと() throws Exception {
-    String 不正なメールのJSON = 登録用JSON.replace(
+    String invalidEmailJson = CREATE_JSON.replace(
         "\"yamada@example.com\"", "\"これはメールではないSECRET\"");
 
     MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(不正なメールのJSON))
+            .contentType(MediaType.APPLICATION_JSON).content(invalidEmailJson))
         .andReturn().getResponse();
 
     assertThat(response.getStatus()).isEqualTo(400);
@@ -180,10 +180,10 @@ class StudentControllerTest {
 
   @Test
   void 登録のリクエストボディに検証が効いていること() throws Exception {
-    String 名前が空のJSON = 登録用JSON.replace("\"山田太郎\"", "\"\"");
+    String blankNameJson = CREATE_JSON.replace("\"山田太郎\"", "\"\"");
 
     MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(名前が空のJSON))
+            .contentType(MediaType.APPLICATION_JSON).content(blankNameJson))
         .andReturn().getResponse();
 
     assertThat(response.getStatus()).isEqualTo(400);
@@ -191,11 +191,11 @@ class StudentControllerTest {
 
   @Test
   void 更新のリクエストボディに検証が効いていること() throws Exception {
-    String IDが無いJSON = 更新用JSON.replace(
+    String missingIdJson = UPDATE_JSON.replace(
         "\"id\": \"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",", "");
 
     MockHttpServletResponse response = mockMvc.perform(post("/updateStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(IDが無いJSON))
+            .contentType(MediaType.APPLICATION_JSON).content(missingIdJson))
         .andReturn().getResponse();
 
     assertThat(response.getStatus()).isEqualTo(400);
@@ -214,11 +214,11 @@ class StudentControllerTest {
   // 投げる側は StudentServiceTest が検証済み。ここは変換だけを見るため、
   // サービスは動かさずモックに投げさせる。
 
-  static Stream<Arguments> 例外とステータスの対応() {
+  static Stream<Arguments> exceptionToStatus() {
     return Stream.of(
-        Arguments.of("受講生が見つからない", new StudentNotFoundException(正しいID), 404),
+        Arguments.of("受講生が見つからない", new StudentNotFoundException(VALID_ID), 404),
         Arguments.of("コースが見つからない",
-            new StudentCourseNotFoundException(コースID, 正しいID), 404),
+            new StudentCourseNotFoundException(COURSE_ID, VALID_ID), 404),
         Arguments.of("メールアドレスの重複",
             new DuplicateEmailException("yamada@example.com"), 409),
         Arguments.of("一意制約違反がそのまま届く", new DuplicateKeyException("duplicate"), 409),
@@ -233,12 +233,12 @@ class StudentControllerTest {
   }
 
   @ParameterizedTest(name = "{0} → {2}")
-  @MethodSource("例外とステータスの対応")
-  void 例外が決められたステータスに変換されること(String 説明, RuntimeException 例外, int 期待)
+  @MethodSource("exceptionToStatus")
+  void 例外が決められたステータスに変換されること(String description, RuntimeException exception, int expected)
       throws Exception {
-    doThrow(例外).when(service).updateStudent(any());
+    doThrow(exception).when(service).updateStudent(any());
 
-    assertThat(更新を実行する().getStatus()).isEqualTo(期待);
+    assertThat(performUpdate().getStatus()).isEqualTo(expected);
   }
 
   @Test
@@ -248,7 +248,7 @@ class StudentControllerTest {
     // ハンドラを置いていないため、MockMvc の外まで飛ぶ（ADR-0018）。
     // @ExceptionHandler(Exception.class) を足すと捕まるようになり、このテストが落ちる。
     // 実際の500応答はサーブレットのエラー転送が作るため、MockMvc では観測できない。
-    assertThatThrownBy(this::更新を実行する)
+    assertThatThrownBy(this::performUpdate)
         .hasRootCauseInstanceOf(NullPointerException.class);
   }
 
@@ -256,9 +256,9 @@ class StudentControllerTest {
 
   @Test
   void エラー応答がProblemDetailの形になっていること() throws Exception {
-    doThrow(new StudentNotFoundException(正しいID)).when(service).updateStudent(any());
+    doThrow(new StudentNotFoundException(VALID_ID)).when(service).updateStudent(any());
 
-    MockHttpServletResponse response = 更新を実行する();
+    MockHttpServletResponse response = performUpdate();
     String body = response.getContentAsString();
 
     assertThat(response.getContentType()).startsWith("application/problem+json");
@@ -272,28 +272,28 @@ class StudentControllerTest {
   // ===== A. URL とHTTPメソッドの配線 =====
   // 壊れると起動すればすぐ分かるため優先度は低いが、1メソッドで足りる。
 
-  static Stream<Arguments> エンドポイントの一覧() {
+  static Stream<Arguments> endpoints() {
     return Stream.of(
         Arguments.of("GET /studentList", get("/studentList")),
-        Arguments.of("GET /student/{id}", get("/student/" + 正しいID)),
+        Arguments.of("GET /student/{id}", get("/student/" + VALID_ID)),
         Arguments.of("POST /registerStudent", post("/registerStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(登録用JSON)),
+            .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON)),
         Arguments.of("POST /updateStudent", post("/updateStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(更新用JSON)));
+            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON)));
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("エンドポイントの一覧")
-  void エンドポイント4つが配線されていること(String 説明, MockHttpServletRequestBuilder 要求)
+  @MethodSource("endpoints")
+  void エンドポイント4つが配線されていること(String description, MockHttpServletRequestBuilder request)
       throws Exception {
-    StudentDetail 空の詳細 = new StudentDetail();
-    空の詳細.setStudent(new Student());
-    空の詳細.setStudentCourses(List.of());
+    StudentDetail emptyDetail = new StudentDetail();
+    emptyDetail.setStudent(new Student());
+    emptyDetail.setStudentCourses(List.of());
     when(service.searchStudentList()).thenReturn(List.of());
-    when(service.searchStudent(anyString())).thenReturn(空の詳細);
-    when(service.registerStudent(any())).thenReturn(空の詳細);
+    when(service.searchStudent(anyString())).thenReturn(emptyDetail);
+    when(service.registerStudent(any())).thenReturn(emptyDetail);
 
-    assertThat(mockMvc.perform(要求).andReturn().getResponse().getStatus()).isEqualTo(200);
+    assertThat(mockMvc.perform(request).andReturn().getResponse().getStatus()).isEqualTo(200);
   }
 
   @Test

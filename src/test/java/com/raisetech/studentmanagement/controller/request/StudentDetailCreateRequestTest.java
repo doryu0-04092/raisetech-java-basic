@@ -59,18 +59,18 @@ class StudentDetailCreateRequestTest {
   private static Validator validator;
 
   @BeforeAll
-  static void Validatorを用意する() {
+  static void setUpValidator() {
     factory = Validation.buildDefaultValidatorFactory();
     validator = factory.getValidator();
   }
 
   @AfterAll
-  static void Validatorを閉じる() {
+  static void closeValidator() {
     factory.close();
   }
 
   /** 全項目を正しく埋めたリクエストを返します。各テストはここから1項目だけ崩します。 */
-  private StudentDetailCreateRequest 正常なリクエスト() {
+  private StudentDetailCreateRequest validRequest() {
     StudentCreateRequest student = new StudentCreateRequest();
     student.setName("山田太郎");
     student.setKanaName("ヤマダタロウ");
@@ -94,8 +94,8 @@ class StudentDetailCreateRequestTest {
     return request;
   }
 
-  /** 違反した項目のパスを集めます。 */
-  private List<String> 違反した項目(StudentDetailCreateRequest request) {
+  /** violatedPathsのパスを集めます。 */
+  private List<String> violatedPaths(StudentDetailCreateRequest request) {
     Set<ConstraintViolation<StudentDetailCreateRequest>> violations = validator.validate(request);
 
     return violations.stream()
@@ -109,36 +109,36 @@ class StudentDetailCreateRequestTest {
 
   @Test
   void 全項目を正しく埋めた場合は違反がないこと() {
-    assertThat(違反した項目(正常なリクエスト())).isEmpty();
+    assertThat(violatedPaths(validRequest())).isEmpty();
   }
 
   // 任意項目を省略しても通ること。更新用の @NotBlank 付き id と対になる確認で、
   // 「登録では id を送らないのが正常」という状態を固定する。
   @Test
   void 任意項目を省略しても違反がないこと() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.getStudent().setNickname(null);
     request.getStudent().setArea(null);
     request.getStudent().setAge(null);
     request.getStudent().setGender(null);
     request.getStudent().setRemark(null);
 
-    assertThat(違反した項目(request)).isEmpty();
+    assertThat(violatedPaths(request)).isEmpty();
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("必須項目を崩す手順")
-  void 必須項目が空の場合は違反になること(String 期待するパス,
-      Consumer<StudentDetailCreateRequest> 崩す) {
-    StudentDetailCreateRequest request = 正常なリクエスト();
-    崩す.accept(request);
+  @MethodSource("requiredFieldBreakers")
+  void 必須項目が空の場合は違反になること(String expectedPath,
+      Consumer<StudentDetailCreateRequest> breaker) {
+    StudentDetailCreateRequest request = validRequest();
+    breaker.accept(request);
 
-    assertThat(違反した項目(request)).contains(期待するパス);
+    assertThat(violatedPaths(request)).contains(expectedPath);
   }
 
   // 入れ子の要素まで @Valid が伝播していることの確認も兼ねる。
   // @Valid が無いと、ここに挙げたパスは1つも報告されない。
-  static Stream<Arguments> 必須項目を崩す手順() {
+  static Stream<Arguments> requiredFieldBreakers() {
     return Stream.of(
         Arguments.of("student.name",
             (Consumer<StudentDetailCreateRequest>) r -> r.getStudent().setName("")),
@@ -153,44 +153,44 @@ class StudentDetailCreateRequestTest {
 
   @Test
   void メールアドレスの形式が不正な場合は違反になること() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.getStudent().setEmail("メールアドレスではない");
 
-    assertThat(違反した項目(request)).contains("student.email");
+    assertThat(violatedPaths(request)).contains("student.email");
   }
 
   @Test
   void 年齢が範囲外の場合は違反になること() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.getStudent().setAge(151);
 
-    assertThat(違反した項目(request)).contains("student.age");
+    assertThat(violatedPaths(request)).contains("student.age");
   }
 
   @Test
   void 受講生が未設定の場合は違反になること() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.setStudent(null);
 
-    assertThat(違反した項目(request)).contains("student");
+    assertThat(violatedPaths(request)).contains("student");
   }
 
   // ADR-0020 Q11。コース0件の受講生を作れないようにする。
   // DBでは強制できない（MySQLに「子が1件以上」の手段が無い）ためアプリ層のみの保証。
   @Test
   void コース情報が空配列の場合は違反になること() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.setStudentCourses(new ArrayList<>());
 
-    assertThat(違反した項目(request)).contains("studentCourses");
+    assertThat(violatedPaths(request)).contains("studentCourses");
   }
 
   @Test
   void コース情報が未設定の場合は違反になること() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.setStudentCourses(null);
 
-    assertThat(違反した項目(request)).contains("studentCourses");
+    assertThat(violatedPaths(request)).contains("studentCourses");
   }
 
   // ------------------------------------------------------------------
@@ -201,7 +201,7 @@ class StudentDetailCreateRequestTest {
   // その項目だけが静かに登録されなくなる。型では防げないのでここで固定する。
   @Test
   void toStudentDetailが全項目を移すこと() {
-    StudentDetail actual = 正常なリクエスト().toStudentDetail();
+    StudentDetail actual = validRequest().toStudentDetail();
 
     Student student = actual.getStudent();
     assertThat(student.getName()).isEqualTo("山田太郎");
@@ -220,7 +220,7 @@ class StudentDetailCreateRequestTest {
   // サーバーが決める6項目を null のまま渡すこと。サービス層が設定する。
   @Test
   void toStudentDetailはサーバーが決める6項目を設定しないこと() {
-    StudentDetail actual = 正常なリクエスト().toStudentDetail();
+    StudentDetail actual = validRequest().toStudentDetail();
 
     assertThat(actual.getStudent().getId()).isNull();
     assertThat(actual.getStudent().getIsDeleted()).isNull();
@@ -236,7 +236,7 @@ class StudentDetailCreateRequestTest {
   // 作りなので、ここでも潰さないことを固定しておく。
   @Test
   void toStudentDetailはコース情報がnullならnullのまま渡すこと() {
-    StudentDetailCreateRequest request = 正常なリクエスト();
+    StudentDetailCreateRequest request = validRequest();
     request.setStudentCourses(null);
 
     assertThat(request.toStudentDetail().getStudentCourses()).isNull();
@@ -246,7 +246,7 @@ class StudentDetailCreateRequestTest {
   // JSONの束縛（Jackson を通る唯一のテスト群）
   // ------------------------------------------------------------------
 
-  private static final String 正常なJSON = """
+  private static final String VALID_JSON = """
       {
         "student": {
           "name": "山田太郎",
@@ -273,7 +273,7 @@ class StudentDetailCreateRequestTest {
   @Test
   void JSONの入れ子が全項目束縛されること() {
     StudentDetailCreateRequest actual =
-        mapper.readValue(正常なJSON, StudentDetailCreateRequest.class);
+        mapper.readValue(VALID_JSON, StudentDetailCreateRequest.class);
 
     // まず箱があること。ここが null なら階層がずれている
     assertThat(actual.getStudent()).isNotNull();
@@ -295,7 +295,7 @@ class StudentDetailCreateRequestTest {
   // student という箱に対応するフィールドが無ければ中身は読まれない。
   @Test
   void 平坦なJSONでは受講生が束縛されないこと() {
-    String 平坦なJSON = """
+    String flatJson = """
         {
           "name": "山田太郎",
           "kanaName": "ヤマダタロウ",
@@ -305,7 +305,7 @@ class StudentDetailCreateRequestTest {
         """;
 
     StudentDetailCreateRequest actual =
-        mapper.readValue(平坦なJSON, StudentDetailCreateRequest.class);
+        mapper.readValue(flatJson, StudentDetailCreateRequest.class);
 
     assertThat(actual.getStudent()).isNull();
     assertThat(actual.getStudentCourses()).hasSize(1);
@@ -314,7 +314,7 @@ class StudentDetailCreateRequestTest {
   // Jackson は出現順ではなく名前で突き合わせることの確認。
   @Test
   void キーの順番を変えても同じ結果になること() {
-    String 逆順のJSON = """
+    String reversedKeyJson = """
         {
           "studentCourses": [ { "courseName": "Javaコース" } ],
           "student": {
@@ -325,19 +325,19 @@ class StudentDetailCreateRequestTest {
         }
         """;
 
-    StudentDetailCreateRequest 正順 =
-        mapper.readValue(正常なJSON, StudentDetailCreateRequest.class);
-    StudentDetailCreateRequest 逆順 =
-        mapper.readValue(逆順のJSON, StudentDetailCreateRequest.class);
+    StudentDetailCreateRequest inOrder =
+        mapper.readValue(VALID_JSON, StudentDetailCreateRequest.class);
+    StudentDetailCreateRequest reversed =
+        mapper.readValue(reversedKeyJson, StudentDetailCreateRequest.class);
 
-    assertThat(逆順).usingRecursiveComparison().isEqualTo(正順);
+    assertThat(reversed).usingRecursiveComparison().isEqualTo(inOrder);
   }
 
   // このクラスの主役。ADR-0020 Q7・Q15 が構造として守られていることを固定する。
   // 誰かが6項目のどれかをフィールドとして足したら、ここだけが落ちる。
   @Test
   void サーバーが決める6項目はJSONで送っても無視されること() {
-    String 余計な項目を含むJSON = """
+    String extraFieldsJson = """
         {
           "student": {
             "id": "11111111-1111-1111-1111-111111111111",
@@ -359,7 +359,7 @@ class StudentDetailCreateRequestTest {
         """;
 
     StudentDetail actual = mapper
-        .readValue(余計な項目を含むJSON, StudentDetailCreateRequest.class)
+        .readValue(extraFieldsJson, StudentDetailCreateRequest.class)
         .toStudentDetail();
 
     // 未知の項目として捨てられる。例外にはならない（ADR-0020 Q22）
@@ -381,7 +381,7 @@ class StudentDetailCreateRequestTest {
   // HttpMessageNotReadableException に包まれて400になる（検証より前の段階）。
   @Test
   void 年齢に数値でない値を送ると変換に失敗すること() {
-    String 年齢が文字列のJSON = """
+    String ageAsStringJson = """
         {
           "student": {
             "name": "山田太郎", "kanaName": "ヤマダタロウ",
@@ -392,7 +392,7 @@ class StudentDetailCreateRequestTest {
         """;
 
     assertThatThrownBy(
-        () -> mapper.readValue(年齢が文字列のJSON, StudentDetailCreateRequest.class))
+        () -> mapper.readValue(ageAsStringJson, StudentDetailCreateRequest.class))
         .isInstanceOf(JacksonException.class);
   }
 }

@@ -59,18 +59,18 @@ class StudentDetailUpdateRequestTest {
   private static Validator validator;
 
   @BeforeAll
-  static void Validatorを用意する() {
+  static void setUpValidator() {
     factory = Validation.buildDefaultValidatorFactory();
     validator = factory.getValidator();
   }
 
   @AfterAll
-  static void Validatorを閉じる() {
+  static void closeValidator() {
     factory.close();
   }
 
   /** 全項目を正しく埋めたリクエストを返します。各テストはここから1項目だけ崩します。 */
-  private StudentDetailUpdateRequest 正常なリクエスト() {
+  private StudentDetailUpdateRequest validRequest() {
     StudentUpdateRequest student = new StudentUpdateRequest();
     student.setId("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
     student.setName("山田太郎");
@@ -97,8 +97,8 @@ class StudentDetailUpdateRequestTest {
     return request;
   }
 
-  /** 違反した項目のパスを集めます。 */
-  private List<String> 違反した項目(StudentDetailUpdateRequest request) {
+  /** violatedPathsのパスを集めます。 */
+  private List<String> violatedPaths(StudentDetailUpdateRequest request) {
     Set<ConstraintViolation<StudentDetailUpdateRequest>> violations = validator.validate(request);
 
     return violations.stream()
@@ -108,48 +108,48 @@ class StudentDetailUpdateRequestTest {
 
   @Test
   void 全項目を正しく埋めた場合は違反がないこと() {
-    assertThat(違反した項目(正常なリクエスト())).isEmpty();
+    assertThat(violatedPaths(validRequest())).isEmpty();
   }
 
   // ここが今回の変更の核心。分割した目的そのものなので、単独でテストを置く。
   // これが無いと @NotBlank を消しても何も落ちず、ID省略時の409が静かに復活する。
   @Test
   void 受講生IDが未設定の場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.getStudent().setId(null);
 
-    assertThat(違反した項目(request)).contains("student.id");
+    assertThat(violatedPaths(request)).contains("student.id");
   }
 
   @Test
   void 受講生IDが空文字の場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.getStudent().setId("");
 
-    assertThat(違反した項目(request)).contains("student.id");
+    assertThat(violatedPaths(request)).contains("student.id");
   }
 
   @Test
   void 受講生IDがUUID形式でない場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.getStudent().setId("not-a-uuid");
 
-    assertThat(違反した項目(request)).contains("student.id");
+    assertThat(violatedPaths(request)).contains("student.id");
   }
 
   @ParameterizedTest(name = "{0}")
-  @MethodSource("必須項目を崩す手順")
-  void 必須項目が空の場合は違反になること(String 期待するパス,
-      Consumer<StudentDetailUpdateRequest> 崩す) {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
-    崩す.accept(request);
+  @MethodSource("requiredFieldBreakers")
+  void 必須項目が空の場合は違反になること(String expectedPath,
+      Consumer<StudentDetailUpdateRequest> breaker) {
+    StudentDetailUpdateRequest request = validRequest();
+    breaker.accept(request);
 
-    assertThat(違反した項目(request)).contains(期待するパス);
+    assertThat(violatedPaths(request)).contains(expectedPath);
   }
 
   // 入れ子の要素まで @Valid が伝播していることの確認も兼ねる。
   // @Valid が無いと、ここに挙げたパスは1つも報告されない。
-  static Stream<Arguments> 必須項目を崩す手順() {
+  static Stream<Arguments> requiredFieldBreakers() {
     return Stream.of(
         Arguments.of("student.name",
             (Consumer<StudentDetailUpdateRequest>) r -> r.getStudent().setName("")),
@@ -167,41 +167,41 @@ class StudentDetailUpdateRequestTest {
 
   @Test
   void メールアドレスの形式が不正な場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.getStudent().setEmail("メールアドレスではない");
 
-    assertThat(違反した項目(request)).contains("student.email");
+    assertThat(violatedPaths(request)).contains("student.email");
   }
 
   @Test
   void 受講生が未設定の場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.setStudent(null);
 
-    assertThat(違反した項目(request)).contains("student");
+    assertThat(violatedPaths(request)).contains("student");
   }
 
   @Test
   void コース情報が空配列の場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.setStudentCourses(new ArrayList<>());
 
-    assertThat(違反した項目(request)).contains("studentCourses");
+    assertThat(violatedPaths(request)).contains("studentCourses");
   }
 
   @Test
   void コース情報が未設定の場合は違反になること() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.setStudentCourses(null);
 
-    assertThat(違反した項目(request)).contains("studentCourses");
+    assertThat(violatedPaths(request)).contains("studentCourses");
   }
 
   // 詰め替え漏れを止めるためのテスト。判断はゼロだが、1行抜けると
   // その項目だけが静かに更新されなくなる。型では防げないのでここで固定する。
   @Test
   void toStudentDetailが全項目を移すこと() {
-    StudentDetail actual = 正常なリクエスト().toStudentDetail();
+    StudentDetail actual = validRequest().toStudentDetail();
 
     assertThat(actual.getStudent().getId()).isEqualTo("3f2504e0-4f89-41d3-9a0c-0305e82c3301");
     assertThat(actual.getStudent().getName()).isEqualTo("山田太郎");
@@ -224,7 +224,7 @@ class StudentDetailUpdateRequestTest {
   // サービスが親の受講生IDで埋める（SQLの AND student_id がこの値を使う）。
   @Test
   void toStudentDetailはコース側の受講生IDと日付を設定しないこと() {
-    StudentDetail actual = 正常なリクエスト().toStudentDetail();
+    StudentDetail actual = validRequest().toStudentDetail();
     StudentCourse course = actual.getStudentCourses().get(0);
 
     assertThat(course.getStudentId()).isNull();
@@ -236,7 +236,7 @@ class StudentDetailUpdateRequestTest {
   // 作りなので、ここでも潰さないことを固定しておく。
   @Test
   void toStudentDetailはコース情報がnullならnullのまま渡すこと() {
-    StudentDetailUpdateRequest request = 正常なリクエスト();
+    StudentDetailUpdateRequest request = validRequest();
     request.setStudentCourses(null);
 
     assertThat(request.toStudentDetail().getStudentCourses()).isNull();
@@ -246,7 +246,7 @@ class StudentDetailUpdateRequestTest {
   // JSONの束縛（Jackson を通る唯一のテスト群）
   // ------------------------------------------------------------------
 
-  private static final String 正常なJSON = """
+  private static final String VALID_JSON = """
       {
         "student": {
           "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -275,7 +275,7 @@ class StudentDetailUpdateRequestTest {
   @Test
   void JSONの入れ子が全項目束縛されること() {
     StudentDetailUpdateRequest actual =
-        mapper.readValue(正常なJSON, StudentDetailUpdateRequest.class);
+        mapper.readValue(VALID_JSON, StudentDetailUpdateRequest.class);
 
     // まず箱があること。ここが null なら階層がずれている
     assertThat(actual.getStudent()).isNotNull();
@@ -302,7 +302,7 @@ class StudentDetailUpdateRequestTest {
   // 無ければ中身は読まれない。エラーにもならず、黙って捨てられる。
   @Test
   void 平坦なJSONでは受講生が束縛されないこと() {
-    String 平坦なJSON = """
+    String flatJson = """
         {
           "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
           "name": "山田太郎",
@@ -315,7 +315,7 @@ class StudentDetailUpdateRequestTest {
         """;
 
     StudentDetailUpdateRequest actual =
-        mapper.readValue(平坦なJSON, StudentDetailUpdateRequest.class);
+        mapper.readValue(flatJson, StudentDetailUpdateRequest.class);
 
     // 名前が合わないキーは捨てられる
     assertThat(actual.getStudent()).isNull();
@@ -328,7 +328,7 @@ class StudentDetailUpdateRequestTest {
   // 「届いた順に詰めている」という誤解を固定で否定しておく。
   @Test
   void キーの順番を変えても同じ結果になること() {
-    String 逆順のJSON = """
+    String reversedKeyJson = """
         {
           "studentCourses": [
             { "courseName": "Javaコース", "id": "7f8a9b0c-1d2e-4f30-8a1b-000000000001" }
@@ -342,20 +342,20 @@ class StudentDetailUpdateRequestTest {
         }
         """;
 
-    StudentDetailUpdateRequest 正順 =
-        mapper.readValue(正常なJSON, StudentDetailUpdateRequest.class);
-    StudentDetailUpdateRequest 逆順 =
-        mapper.readValue(逆順のJSON, StudentDetailUpdateRequest.class);
+    StudentDetailUpdateRequest inOrder =
+        mapper.readValue(VALID_JSON, StudentDetailUpdateRequest.class);
+    StudentDetailUpdateRequest reversed =
+        mapper.readValue(reversedKeyJson, StudentDetailUpdateRequest.class);
 
     // equals を持たないので項目ごとに比べる（usingRecursiveComparison は再帰で中身を比べる）
-    assertThat(逆順).usingRecursiveComparison().isEqualTo(正順);
+    assertThat(reversed).usingRecursiveComparison().isEqualTo(inOrder);
   }
 
   // ADR-0020 Q7・Q15 が構造として守られていることをJSON側から固定する。
   // これが落ちたら、誰かが StudentCourseUpdateRequest にフィールドを足したということ。
   @Test
   void サーバーが決める項目はJSONで送っても無視されること() {
-    String 余計な項目を含むJSON = """
+    String extraFieldsJson = """
         {
           "student": {
             "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -374,7 +374,7 @@ class StudentDetailUpdateRequestTest {
         """;
 
     StudentDetail actual = mapper
-        .readValue(余計な項目を含むJSON, StudentDetailUpdateRequest.class)
+        .readValue(extraFieldsJson, StudentDetailUpdateRequest.class)
         .toStudentDetail();
 
     // 未知の項目として捨てられる。例外にはならない（ADR-0020 Q22）
@@ -391,7 +391,7 @@ class StudentDetailUpdateRequestTest {
   // HttpMessageNotReadableException に包まれて400になる（検証より前の段階）。
   @Test
   void 年齢に数値でない値を送ると変換に失敗すること() {
-    String 年齢が文字列のJSON = """
+    String ageAsStringJson = """
         {
           "student": {
             "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
@@ -405,7 +405,7 @@ class StudentDetailUpdateRequestTest {
         """;
 
     assertThatThrownBy(
-        () -> mapper.readValue(年齢が文字列のJSON, StudentDetailUpdateRequest.class))
+        () -> mapper.readValue(ageAsStringJson, StudentDetailUpdateRequest.class))
         .isInstanceOf(JacksonException.class);
   }
 }
