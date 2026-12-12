@@ -44,6 +44,10 @@ dependencies {
     // バージョンは Spring Boot 4.1.2 の BOM が管理する（Jupiter 6.0.3 / Mockito 5.23.0 / AssertJ 3.27.7）。
     // JUnit を単体指定していた3行はこれに統合した。個別指定だと Mockito との整合を自分で管理し続けることになる。
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+
+    // @WebMvcTest。Boot 3 では starter-test に同梱されていたが、Boot 4 で別成果物に分割された。
+    // Web層だけを起動するため、コントローラーのテストにDBを要求しない（ADR-0002 追記・Issue #2）。
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 }
 
 springBoot {

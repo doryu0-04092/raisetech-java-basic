@@ -40,12 +40,12 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
   ADR-0007 の段階2でテンプレートを静的HTMLに置き換えた時点で削除する
 - `spring-boot-starter-validation` は**入っていない**。ADR-0009 を採用する場合に必要になる
 
-> **※ テストスライス2件が未導入である（2026-12-12 に確認）。**
+> **※ テストスライス2件が未導入であることを 2026-12-12 に確認した。うち1件は同日に導入した（下記の追記）。**
 > どちらも**今後テストを行う際に必要になる**ため、導入時は本ADRに追記する。
 >
 > | 必要なもの | 用途 | 状態 |
 > |---|---|---|
-> | `org.springframework.boot:spring-boot-starter-webmvc-test` | `@WebMvcTest`。URLのパス・`@Valid` の付け忘れ・400応答が ProblemDetail の形かを検証する | **未導入** |
+> | `org.springframework.boot:spring-boot-starter-webmvc-test` | `@WebMvcTest`。URLのパス・`@Valid` の付け忘れ・400応答が ProblemDetail の形かを検証する | **導入済み（2026-12-12）** |
 > | `org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0` | `@MybatisTest`。SQLの列名・`WHERE` 句・DB制約を検証する（動画43） | **未導入** |
 >
 > **`@WebMvcTest` は Spring Boot 4 で別の成果物に分かれた。**
@@ -66,6 +66,19 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
 > // Boot 4
 > import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 > ```
+>
+> **※ 追記（2026-12-12）: `spring-boot-starter-webmvc-test` を導入した。**
+> 動画41が `@WebMvcTest` を扱うため。新機能の追加ではなく、Boot 4 の分割で
+> 失われたものを戻す位置づけである。解決したのは `spring-boot-webmvc-test:4.1.2`
+> （`spring-boot-test-autoconfigure` と `spring-boot-webmvc` を推移的に引く）。
+>
+> **DBを起動しないことを実測で確認した。** `@WebMvcTest(StudentController.class)` の
+> コンテキストで `DataSource` のBean数は **0** であり、`GlobalExceptionHandler` は
+> スライスに含まれる。したがってコントローラーのテストに MySQL は不要である。
+>
+> `@SpringBootTest` + `MockMvc`（依存の追加なしで可能）を採らなかったのは、
+> Flyway が起動時に走るため **テスト実行に Docker が必須になる**ためである。
+> DBが必要になるのは `@MybatisTest`（動画43）からで、そこまで範囲を広げる理由がない。
 >
 > **`@JsonTest` は使わない方針である。**
 > JSONの変換テストは素の `JsonMapper` で書いた（2026-12-12）。
