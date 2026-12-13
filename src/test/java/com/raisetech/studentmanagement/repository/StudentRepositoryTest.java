@@ -295,17 +295,6 @@ class StudentRepositoryTest {
             .contains(DELETED_ID));
   }
 
-  @Test
-  void 受講期間がLocalDateに変換されること() {
-    StudentCourse actual = sut.searchStudentCourses(FULL_ID).stream()
-        .filter(c -> COURSE_OF_FULL.equals(c.getId()))
-        .findFirst().orElseThrow();
-
-    assertAll(
-        () -> assertThat(actual.getStartDate()).isEqualTo(LocalDate.of(2026, 1, 1)),
-        () -> assertThat(actual.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30)));
-  }
-
   // ===== registerStudent =====
 
   @Test
@@ -377,6 +366,7 @@ class StudentRepositoryTest {
         .filter(c -> NEW_COURSE_ID.equals(c.getId()))
         .findFirst().orElseThrow();
 
+    // 日付2件は DATE 列から LocalDate への変換も兼ねている。消さないこと。
     assertAll(
         () -> assertThat(sut.searchStudentCourses(FULL_ID)).hasSize(3),
         () -> assertThat(actual.getCourseName()).isEqualTo("Python コース"),
