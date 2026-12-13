@@ -54,6 +54,12 @@ class StudentRepositoryTest {
   /** FULL_ID が持つコースのID。 */
   private static final String COURSE_OF_FULL = "22222222-2222-2222-2222-222222220001";
 
+  /** 登録テストで新しく作る受講生のID。data.sql には存在しない。 */
+  private static final String NEW_STUDENT_ID = "33333333-3333-3333-3333-333333339001";
+
+  /** 登録テストで新しく作るコースのID。data.sql には存在しない。 */
+  private static final String NEW_COURSE_ID = "44444444-4444-4444-4444-444444449001";
+
   @Autowired
   private StudentRepository sut;
 
@@ -193,7 +199,44 @@ class StudentRepositoryTest {
     assertThat(sut.updateStudent(update)).isZero();
   }
 
+  @Test
+  void 空文字で送られた項目は空文字として保存されること() {
+    // '' は NULL ではないため COALESCE を通過する。NULL と '' は別の状態（ADR-0009）。
+    Student update = new Student();
+    update.setId(FULL_ID);
+    update.setName("山田太郎");
+    update.setKanaName("ヤマダタロウ");
+    update.setEmail("yamada@example.com");
+    update.setNickname("");
+
+    sut.updateStudent(update);
+
+    assertThat(sut.searchStudent(FULL_ID).getNickname()).isEmpty();
+  }
+
+  @Test
+  void 必須項目をnullにする更新ができないこと() {
+    // name / kana_name / email に COALESCE が無いため、NULL がそのままSQLに届く。
+    Student update = new Student();
+    update.setId(FULL_ID);
+    update.setKanaName("ヤマダタロウ");
+    update.setEmail("yamada@example.com");
+
+    assertThatThrownBy(() -> sut.updateStudent(update))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
   // ===== updateStudentCourse =====
+
+  @Test
+  void 存在しないコースIDの更新が0件になること() {
+    StudentCourse update = new StudentCourse();
+    update.setId("55555555-5555-5555-5555-555555555555");
+    update.setStudentId(FULL_ID);
+    update.setCourseName("存在しないコース");
+
+    assertThat(sut.updateStudentCourse(update)).isZero();
+  }
 
   @Test
   void 他人のコースは更新できないこと() {
@@ -227,6 +270,127 @@ class StudentRepositoryTest {
         () -> assertThat(sut.searchStudentCourses(FULL_ID))
             .extracting(StudentCourse::getCourseName)
             .contains("Java上級コース"));
+  }
+
+  @Test
+  void 全員が削除済みになると一覧が空リストを返すこと() {
+    sut.searchStudentList().forEach(s -> {
+      s.setIsDeleted(true);
+      sut.updateStudent(s);
+    });
+
+    assertThat(sut.searchStudentList()).isEmpty();
+  }
+
+  // ===== searchStudentCourseList =====
+
+  @Test
+  void コースの全件検索に削除済み受講生の分も含まれること() {
+    // 除外ルールは students 側の1箇所に持たせている。ここに書くと2箇所に散る。
+    List<StudentCourse> actual = sut.searchStudentCourseList();
+
+    assertAll(
+        () -> assertThat(actual).hasSize(5),
+        () -> assertThat(actual).extracting(StudentCourse::getStudentId)
+            .contains(DELETED_ID));
+  }
+
+  @Test
+  void 受講期間がLocalDateに変換されること() {
+    StudentCourse actual = sut.searchStudentCourses(FULL_ID).stream()
+        .filter(c -> COURSE_OF_FULL.equals(c.getId()))
+        .findFirst().orElseThrow();
+
+    assertAll(
+        () -> assertThat(actual.getStartDate()).isEqualTo(LocalDate.of(2026, 1, 1)),
+        () -> assertThat(actual.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30)));
+  }
+
+  // ===== registerStudent =====
+
+  @Test
+  void 登録した受講生を読み直せること() {
+    Student student = newStudent(NEW_STUDENT_ID, "新規太郎", "シンキタロウ", "shinki@example.com");
+    student.setNickname("シンキ");
+    student.setArea("沖縄");
+    student.setAge(20);
+    student.setGender("男性");
+    student.setRemark("新規登録");
+
+    sut.registerStudent(student);
+    Student actual = sut.searchStudent(NEW_STUDENT_ID);
+
+    // 例外が出ないことは成功を意味しない。読み直して初めて入ったと言える。
+    assertAll(
+        () -> assertThat(actual.getName()).isEqualTo("新規太郎"),
+        () -> assertThat(actual.getKanaName()).isEqualTo("シンキタロウ"),
+        () -> assertThat(actual.getNickname()).isEqualTo("シンキ"),
+        () -> assertThat(actual.getEmail()).isEqualTo("shinki@example.com"),
+        () -> assertThat(actual.getArea()).isEqualTo("沖縄"),
+        () -> assertThat(actual.getAge()).isEqualTo(20),
+        () -> assertThat(actual.getGender()).isEqualTo("男性"),
+        () -> assertThat(actual.getRemark()).isEqualTo("新規登録"));
+  }
+
+  @Test
+  void 登録時にisDeletedがfalseで入ること() {
+    // SQLに false を直書きしているため、Student 側の値は使われない。
+    Student student = newStudent(NEW_STUDENT_ID, "新規太郎", "シンキタロウ", "shinki@example.com");
+    student.setIsDeleted(true);
+
+    sut.registerStudent(student);
+
+    assertThat(sut.searchStudent(NEW_STUDENT_ID).getIsDeleted()).isFalse();
+  }
+
+  @Test
+  void 任意項目がnullでも登録できること() {
+    Student student = newStudent(NEW_STUDENT_ID, "新規太郎", "シンキタロウ", "shinki@example.com");
+
+    sut.registerStudent(student);
+    Student actual = sut.searchStudent(NEW_STUDENT_ID);
+
+    assertAll(
+        () -> assertThat(actual.getNickname()).isNull(),
+        () -> assertThat(actual.getArea()).isNull(),
+        () -> assertThat(actual.getAge()).isNull(),
+        () -> assertThat(actual.getGender()).isNull(),
+        () -> assertThat(actual.getRemark()).isNull());
+  }
+
+  @Test
+  void 必須項目がnullなら登録できないこと() {
+    Student student = newStudent(NEW_STUDENT_ID, null, "シンキタロウ", "shinki@example.com");
+
+    assertThatThrownBy(() -> sut.registerStudent(student))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  // ===== registerStudentCourse =====
+
+  @Test
+  void 登録したコースを読み直せること() {
+    StudentCourse course = newCourse(NEW_COURSE_ID, FULL_ID, "Python コース");
+
+    sut.registerStudentCourse(course);
+    StudentCourse actual = sut.searchStudentCourses(FULL_ID).stream()
+        .filter(c -> NEW_COURSE_ID.equals(c.getId()))
+        .findFirst().orElseThrow();
+
+    assertAll(
+        () -> assertThat(sut.searchStudentCourses(FULL_ID)).hasSize(3),
+        () -> assertThat(actual.getCourseName()).isEqualTo("Python コース"),
+        () -> assertThat(actual.getStartDate()).isEqualTo(LocalDate.of(2026, 1, 1)),
+        () -> assertThat(actual.getEndDate()).isEqualTo(LocalDate.of(2026, 6, 30)));
+  }
+
+  @Test
+  void 受講期間がnullならコースを登録できないこと() {
+    StudentCourse course = newCourse(NEW_COURSE_ID, FULL_ID, "Python コース");
+    course.setStartDate(null);
+
+    assertThatThrownBy(() -> sut.registerStudentCourse(course))
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 
   // ===== countLivingStudentsByEmail =====
@@ -300,6 +464,17 @@ class StudentRepositoryTest {
 
     assertThatThrownBy(() -> sut.registerStudentCourse(orphan))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  /** 受講期間を埋めたコース情報を作ります。 */
+  private StudentCourse newCourse(String id, String studentId, String courseName) {
+    StudentCourse course = new StudentCourse();
+    course.setId(id);
+    course.setStudentId(studentId);
+    course.setCourseName(courseName);
+    course.setStartDate(LocalDate.of(2026, 1, 1));
+    course.setEndDate(LocalDate.of(2026, 6, 30));
+    return course;
   }
 
   /** 必須項目だけを埋めた受講生を作ります。任意項目はすべて null です。 */
