@@ -9,12 +9,14 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
 import com.raisetech.studentmanagement.model.Student;
+import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
 import java.util.List;
 import java.util.stream.Stream;
@@ -273,6 +275,27 @@ class StudentControllerTest {
         () -> assertThat(body).contains("\"instance\":\"/updateStudent\""),
         () -> assertThat(body).containsPattern("\"errorId\":\"[0-9a-f]{8}\""),
         () -> assertThat(body).contains("\"timestamp\""));
+  }
+
+  // レスポンスに出す項目を増やしたら、ここで必ず止まる。
+  // 項目が増えても画面は正常、97件のテストも通り、ログにも残らない。
+  // 生のJSONを目で見る以外に検出手段が無いため、個数で縛る（ADR-0020 Q1 の機械化）。
+  //
+  // 改名は検出しない（個数が変わらない）。改名はクライアント側で画面が空になるので
+  // そちらで見える。ここが守るのは「増減させるときに意図を確認する段階を挟むこと」。
+  @Test
+  void 応答のJSONに項目が増減していないこと() throws Exception {
+    StudentDetail detail = new StudentDetail();
+    detail.setStudent(new Student());
+    detail.setStudentCourses(List.of(new StudentCourse()));
+    when(service.searchStudentList()).thenReturn(List.of(detail));
+
+    // null の項目もキーとして出るため、空のオブジェクトで数えられる。
+    mockMvc.perform(get("/studentList"))
+        .andExpectAll(
+            jsonPath("$[0].length()").value(2),
+            jsonPath("$[0].student.length()").value(10),
+            jsonPath("$[0].studentCourses[0].length()").value(5));
   }
 
   // ===== A. URL とHTTPメソッドの配線 =====
