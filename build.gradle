@@ -48,6 +48,14 @@ dependencies {
     // @WebMvcTest。Boot 3 では starter-test に同梱されていたが、Boot 4 で別成果物に分割された。
     // Web層だけを起動するため、コントローラーのテストにDBを要求しない（ADR-0002 追記・Issue #2）。
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+
+    // @MybatisTest。Repository層だけを起動し、XMLのSQLを実際に実行する。
+    // バージョンは mybatis-spring-boot-starter と揃える（BOMの管理外のため明示）。
+    testImplementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0'
+
+    // H2 インメモリDB。テスト実行中だけ立ち上がり、終了時に消える。
+    // 本番はMySQLのため testImplementation に置く（成果物には含まれない）。
+    testImplementation 'com.h2database:h2'
 }
 
 springBoot {
