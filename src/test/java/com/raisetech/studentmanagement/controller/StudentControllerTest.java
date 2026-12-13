@@ -2,6 +2,7 @@ package com.raisetech.studentmanagement.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -126,8 +127,10 @@ class StudentControllerTest {
     assertThat(response.getStatus()).isEqualTo(404);
     // 含めると「存在しないID」と「他人のID」をクライアント側で見分けられる。
     // 認証が無いため、UUIDの推測困難性が認可の代わりをしている（ADR-0015）。
-    assertThat(body).doesNotContain(COURSE_ID);
-    assertThat(body).doesNotContain(VALID_ID);
+    // どちらが漏れているかを1回で知るため assertAll で束ねる。
+    assertAll(
+        () -> assertThat(body).doesNotContain(COURSE_ID),
+        () -> assertThat(body).doesNotContain(VALID_ID));
   }
 
   @Test
@@ -153,11 +156,13 @@ class StudentControllerTest {
 
     assertThat(response.getStatus()).isEqualTo(500);
     // 例外のメッセージ・クラス名・SQL・テーブル名のいずれも出してはいけない（ADR-0016）。
-    assertThat(body).doesNotContain("SELECT");
-    assertThat(body).doesNotContain("students");
-    assertThat(body).doesNotContain("raisetech");
-    assertThat(body).doesNotContain("InvalidDataAccessResourceUsageException");
-    assertThat(body).doesNotContain("doesn't exist");
+    // 何が漏れているかを全部知りたいので assertAll で束ねる。
+    assertAll(
+        () -> assertThat(body).doesNotContain("SELECT"),
+        () -> assertThat(body).doesNotContain("students"),
+        () -> assertThat(body).doesNotContain("raisetech"),
+        () -> assertThat(body).doesNotContain("InvalidDataAccessResourceUsageException"),
+        () -> assertThat(body).doesNotContain("doesn't exist"));
   }
 
   @Test
@@ -261,12 +266,13 @@ class StudentControllerTest {
     MockHttpServletResponse response = performUpdate();
     String body = response.getContentAsString();
 
-    assertThat(response.getContentType()).startsWith("application/problem+json");
-    assertThat(body).contains("\"status\":404");
-    assertThat(body).contains("\"title\":\"Not Found\"");
-    assertThat(body).contains("\"instance\":\"/updateStudent\"");
-    assertThat(body).containsPattern("\"errorId\":\"[0-9a-f]{8}\"");
-    assertThat(body).contains("\"timestamp\"");
+    assertAll(
+        () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
+        () -> assertThat(body).contains("\"status\":404"),
+        () -> assertThat(body).contains("\"title\":\"Not Found\""),
+        () -> assertThat(body).contains("\"instance\":\"/updateStudent\""),
+        () -> assertThat(body).containsPattern("\"errorId\":\"[0-9a-f]{8}\""),
+        () -> assertThat(body).contains("\"timestamp\""));
   }
 
   // ===== A. URL とHTTPメソッドの配線 =====

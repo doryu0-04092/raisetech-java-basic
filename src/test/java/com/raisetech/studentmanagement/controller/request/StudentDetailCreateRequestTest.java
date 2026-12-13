@@ -2,6 +2,7 @@ package com.raisetech.studentmanagement.controller.request;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.model.Student;
@@ -204,17 +205,20 @@ class StudentDetailCreateRequestTest {
     StudentDetail actual = validRequest().toStudentDetail();
 
     Student student = actual.getStudent();
-    assertThat(student.getName()).isEqualTo("山田太郎");
-    assertThat(student.getKanaName()).isEqualTo("ヤマダタロウ");
-    assertThat(student.getEmail()).isEqualTo("yamada@example.com");
-    assertThat(student.getNickname()).isEqualTo("たろう");
-    assertThat(student.getArea()).isEqualTo("東京都");
-    assertThat(student.getAge()).isEqualTo(25);
-    assertThat(student.getGender()).isEqualTo("男性");
-    assertThat(student.getRemark()).isEqualTo("特になし");
-
     assertThat(actual.getStudentCourses()).hasSize(1);
-    assertThat(actual.getStudentCourses().get(0).getCourseName()).isEqualTo("Javaコース");
+
+    // 移し漏れが複数あっても1回で全件分かるように束ねる。
+    assertAll(
+        () -> assertThat(student.getName()).isEqualTo("山田太郎"),
+        () -> assertThat(student.getKanaName()).isEqualTo("ヤマダタロウ"),
+        () -> assertThat(student.getEmail()).isEqualTo("yamada@example.com"),
+        () -> assertThat(student.getNickname()).isEqualTo("たろう"),
+        () -> assertThat(student.getArea()).isEqualTo("東京都"),
+        () -> assertThat(student.getAge()).isEqualTo(25),
+        () -> assertThat(student.getGender()).isEqualTo("男性"),
+        () -> assertThat(student.getRemark()).isEqualTo("特になし"),
+        () -> assertThat(actual.getStudentCourses().get(0).getCourseName())
+            .isEqualTo("Javaコース"));
   }
 
   // サーバーが決める6項目を null のまま渡すこと。サービス層が設定する。
@@ -222,14 +226,15 @@ class StudentDetailCreateRequestTest {
   void toStudentDetailはサーバーが決める6項目を設定しないこと() {
     StudentDetail actual = validRequest().toStudentDetail();
 
-    assertThat(actual.getStudent().getId()).isNull();
-    assertThat(actual.getStudent().getIsDeleted()).isNull();
-
     StudentCourse course = actual.getStudentCourses().get(0);
-    assertThat(course.getId()).isNull();
-    assertThat(course.getStudentId()).isNull();
-    assertThat(course.getStartDate()).isNull();
-    assertThat(course.getEndDate()).isNull();
+
+    assertAll(
+        () -> assertThat(actual.getStudent().getId()).isNull(),
+        () -> assertThat(actual.getStudent().getIsDeleted()).isNull(),
+        () -> assertThat(course.getId()).isNull(),
+        () -> assertThat(course.getStudentId()).isNull(),
+        () -> assertThat(course.getStartDate()).isNull(),
+        () -> assertThat(course.getEndDate()).isNull());
   }
 
   // @NotEmpty があるためAPI経由では到達しないが、サービス層が null を許容する
@@ -275,20 +280,22 @@ class StudentDetailCreateRequestTest {
     StudentDetailCreateRequest actual =
         mapper.readValue(VALID_JSON, StudentDetailCreateRequest.class);
 
-    // まず箱があること。ここが null なら階層がずれている
+    // まず箱があること。ここが null なら階層がずれている。
+    // assertAll の外に置く。null のまま中に入れると NPE が全件に並び、原因が見えなくなる。
     assertThat(actual.getStudent()).isNotNull();
-
-    assertThat(actual.getStudent().getName()).isEqualTo("山田太郎");
-    assertThat(actual.getStudent().getKanaName()).isEqualTo("ヤマダタロウ");
-    assertThat(actual.getStudent().getEmail()).isEqualTo("yamada@example.com");
-    assertThat(actual.getStudent().getNickname()).isEqualTo("たろう");
-    assertThat(actual.getStudent().getArea()).isEqualTo("東京都");
-    assertThat(actual.getStudent().getAge()).isEqualTo(25);
-    assertThat(actual.getStudent().getGender()).isEqualTo("男性");
-    assertThat(actual.getStudent().getRemark()).isEqualTo("特になし");
-
     assertThat(actual.getStudentCourses()).hasSize(1);
-    assertThat(actual.getStudentCourses().get(0).getCourseName()).isEqualTo("Javaコース");
+
+    assertAll(
+        () -> assertThat(actual.getStudent().getName()).isEqualTo("山田太郎"),
+        () -> assertThat(actual.getStudent().getKanaName()).isEqualTo("ヤマダタロウ"),
+        () -> assertThat(actual.getStudent().getEmail()).isEqualTo("yamada@example.com"),
+        () -> assertThat(actual.getStudent().getNickname()).isEqualTo("たろう"),
+        () -> assertThat(actual.getStudent().getArea()).isEqualTo("東京都"),
+        () -> assertThat(actual.getStudent().getAge()).isEqualTo(25),
+        () -> assertThat(actual.getStudent().getGender()).isEqualTo("男性"),
+        () -> assertThat(actual.getStudent().getRemark()).isEqualTo("特になし"),
+        () -> assertThat(actual.getStudentCourses().get(0).getCourseName())
+            .isEqualTo("Javaコース"));
   }
 
   // 平坦な構造で実装した状態の再現。Jackson は名前で突き合わせるため、
@@ -362,19 +369,19 @@ class StudentDetailCreateRequestTest {
         .readValue(extraFieldsJson, StudentDetailCreateRequest.class)
         .toStudentDetail();
 
-    // 未知の項目として捨てられる。例外にはならない（ADR-0020 Q22）
-    assertThat(actual.getStudent().getId()).isNull();
-    assertThat(actual.getStudent().getIsDeleted()).isNull();
-
     StudentCourse course = actual.getStudentCourses().get(0);
-    assertThat(course.getId()).isNull();
-    assertThat(course.getStudentId()).isNull();
-    assertThat(course.getStartDate()).isNull();
-    assertThat(course.getEndDate()).isNull();
 
-    // 名前が合う項目は入っていること（捨てられたのは余計な6つだけ）
-    assertThat(actual.getStudent().getName()).isEqualTo("山田太郎");
-    assertThat(course.getCourseName()).isEqualTo("Javaコース");
+    assertAll(
+        // 未知の項目として捨てられる。例外にはならない（ADR-0020 Q22）
+        () -> assertThat(actual.getStudent().getId()).isNull(),
+        () -> assertThat(actual.getStudent().getIsDeleted()).isNull(),
+        () -> assertThat(course.getId()).isNull(),
+        () -> assertThat(course.getStudentId()).isNull(),
+        () -> assertThat(course.getStartDate()).isNull(),
+        () -> assertThat(course.getEndDate()).isNull(),
+        // 名前が合う項目は入っていること（捨てられたのは余計な6つだけ）
+        () -> assertThat(actual.getStudent().getName()).isEqualTo("山田太郎"),
+        () -> assertThat(course.getCourseName()).isEqualTo("Javaコース"));
   }
 
   // 型が合わない場合は Jackson が例外を投げる。本番では
