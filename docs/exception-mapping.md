@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った仕組みの一覧。
 
-**この表の目的は、`GlobalExceptionHandler`（524行）を上から追わずに
+**この表の目的は、`GlobalExceptionHandler`（526行）を上から追わずに
 「この例外は何番になるか」「このステータスはどこから出ているか」を引けるようにすること。**
 
 実装は `src/main/java/com/raisetech/studentmanagement/exception/GlobalExceptionHandler.java`。
@@ -12,16 +12,16 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 111 |
-| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 177 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 143 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 112 |
+| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 178 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 144 |
 | `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 196 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 219 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 240 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 266 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 311 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 303 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 317 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 220 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 241 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 267 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 312 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 304 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 318 |
 
 > **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
 > 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
@@ -160,7 +160,7 @@ if (hasCause(e, DuplicateKeyException.class)) {   // 自分でたどる
   "status": 404,
   "detail": "指定されたIDの受講生が見つかりません: abc",
   "instance": "/student/abc",
-  "errorId": "a1b2c3d4",
+  "requestId": "a1b2c3d4",
   "timestamp": "2026-11-23T12:34:56.789Z"
 }
 ```
@@ -169,7 +169,7 @@ if (hasCause(e, DuplicateKeyException.class)) {   // 自分でたどる
 |---|---|
 | `detail` | **クライアントに見せてよい文言のみ。** 固定文またはバリデーションのメッセージ |
 | `instance` | リクエストパス |
-| `errorId` | ログと突き合わせる識別子（UUIDの先頭8文字）。**レスポンスとログの両方に出る唯一の手がかり** |
+| `requestId` | ログと突き合わせる識別子（UUIDの先頭8文字）。入口の `RequestIdFilter` が採番する（ADR-0030）。**同じ値がレスポンスヘッダー `X-Request-Id` にも入る** |
 | `timestamp` | 発生時刻 |
 
 ### 5xx で絶対に出さないもの
@@ -177,11 +177,86 @@ if (hasCause(e, DuplicateKeyException.class)) {   // 自分でたどる
 **例外メッセージ・クラス名・スタックトレース・SQL・テーブル名・ファイルパス。**
 
 ```
-レスポンス  "サーバー内部でエラーが発生しました。"（固定文）+ errorId
-ログ        例外の全文 + errorId
+レスポンス  "サーバー内部でエラーが発生しました。"（固定文）+ requestId
+ログ        例外の全文 + requestId
 ```
 
-**この2つを errorId でつなぐ。** 調査に必要な情報はログ側にだけ置く。
+**この2つを requestId でつなぐ。** 調査に必要な情報はログ側にだけ置く。
+
+## リクエストIDとアクセスログ（ADR-0030）
+
+`requestId` を採番するのは `GlobalExceptionHandler` ではなく、入口の
+`web/RequestIdFilter`（`OncePerRequestFilter`、`HIGHEST_PRECEDENCE`）である。
+
+```
+リクエスト受付
+  → MDC に requestId を入れる + X-Request-Id ヘッダーに入れる
+  → INFO 受付 GET /studentList
+      → （処理。例外が起きれば GlobalExceptionHandler のログもこのIDが付く）
+  → INFO 完了 GET /studentList -> 200 (12ms)
+  → finally で MDC から削除
+```
+
+| | 値の置き場 |
+|---|---|
+| 成功・失敗を問わず | レスポンスヘッダー `X-Request-Id` |
+| 失敗時のみ | レスポンスボディの `requestId` |
+| 全ログ行 | `logging.pattern.correlation=[%X{requestId:-}]` により先頭に `[xxxxxxxx]` |
+
+**ハンドラ側はIDを発行しない。** `MDC.get()` で読むだけなので、ログの第1引数に
+IDを渡し忘れて1行だけ追跡不能になる、という事故が構造的に起きなくなった。
+
+**Filter を通らない経路では `requestId` が null になる。** 起動時のログや、
+Tomcat がアプリに渡す前に弾いたリクエストが該当する（ADR-0030「この仕組みでも追えないもの」）。
+
+**クライアントが送った `X-Request-Id` は読まない。** 前段のプロキシが付けた値か
+攻撃者が付けた値かをサーバー側で区別できないため（ADR-0030）。
+動画46〜49（EC2・RDS・ELB）で構成が変わった時点で再検討する。
+
+### 実測（2026-12-14、ポート8081・MySQL 8.4 稼働下）
+
+| 確認したこと | 結果 |
+|---|---|
+| 起動時ログの相関欄 | `[]`。`requestId_IS_UNDEFINED` にはならない（`:-` が効いている） |
+| 200 のヘッダー | `X-Request-Id: f8780d76`。**ボディには入らない**（ADR-0030 決定5） |
+| 200 のログ行 | 受付・SQL6行・完了の**8行すべてに同じID** |
+| 404 / 409 / 400 のヘッダーとボディ | 4件とも**完全一致** |
+| 所要時間 | 完了ログに `(69ms)` など |
+| **スレッドの使い回し** | keep-alive で `nio-8081-exec-4` が2件処理。**IDは混ざらず各8行に分離** |
+
+**ハンドラ以外のログにもIDが付いた。** これが `errorId` 方式との決定的な差である。
+
+```
+[nio-8081-exec-1] [f8780d76] c.r.s.web.RequestIdFilter        : 受付 GET /studentList
+[nio-8081-exec-1] [f8780d76] c.r.s.r.S.searchStudentList      : ==>  Preparing: SELECT * FROM students WHERE is_d...
+[nio-8081-exec-1] [f8780d76] c.r.s.r.S.searchStudentList      : <==      Total: 8
+[nio-8081-exec-1] [f8780d76] c.r.s.r.S.searchStudentCourseList: <==      Total: 13
+[nio-8081-exec-1] [f8780d76] c.r.s.web.RequestIdFilter        : 完了 GET /studentList -> 200 (69ms)
+```
+
+**MyBatis が出した SQL のログにIDが付いている。** `grep <id>` だけで、そのリクエストが
+どのSQLを何件返したかまで追える。`errorId` は第1引数に手渡す方式だったため、
+ライブラリのログには原理的に付けられなかった。HikariCP と Hibernate Validator の
+ログ行にも同じく付くことを確認した。
+
+#### `MDC.remove` を外しても、現状のアプリでは漏れが観測できない
+
+後始末を削除した状態で keep-alive により同一スレッド（`nio-8081-exec-1`）に
+2リクエストを乗せたが、**挙動は削除前と同一**だった。
+
+理由は、各リクエストの先頭で `MDC.put` が古い値を上書きするためである。
+Tomcat のスレッドはリクエスト処理中しかログを出さないため、
+上書きより前にログが出る瞬間が存在しない。
+
+**つまり `RequestIdFilterTest` の後始末2件は、現時点では到達不能な事故を守っている。**
+到達するのは次のいずれかを入れたときである。
+
+- `@Async` / `CompletableFuture`（別スレッドに移るためMDCが引き継がれない）
+- `@Scheduled`（Filterを通らないスレッドでログを出す）
+- `shouldNotFilterErrorDispatch()` を `false` にする
+
+**テストは残す。** 今は空振りでも、上記を入れた瞬間に意味を持ち、
+そのときに「なぜ消すのか」を思い出す手がかりがテスト名として残る。
 
 ## 自作例外が4つとも非検査例外である理由
 
@@ -218,6 +293,10 @@ if (hasCause(e, DuplicateKeyException.class)) {   // 自分でたどる
 
 ## 壊れたJSONの400（2026-12-12 実測）
 
+> **この節の `errorId` は 2026-12-14 に `requestId` へ置き換わった（ADR-0030）。**
+> 以下は置き換え前の実測記録であり、当時の値のまま残す。仕組みは変わったが、
+> 「固定文言しか返さない」「ログと突き合わせられる」という結論は変わっていない。
+
 `handleHttpMessageNotReadable` を上書きする前は、400と `ProblemDetail` は返っていたが
 `errorId`・`timestamp`・`instance` が無く、ログが1行も出ていなかった。
 突き合わせる相手が存在しないため「400が返った」以上のことが調査できなかった（Issue #3）。
@@ -242,8 +321,8 @@ Jacksonのメッセージ・クラス名・行番号・送った本文の断片�
 `Unrecognized token 'これはJSONではない'` が出た）。本文の断片がログに残り得る点は
 `allViolationsForLog` と同じ扱いで、レスポンス側には出さないことで担保している。
 
-**自動テストは未実装。** 依存（`spring-boot-starter-webmvc-test`）が無いため、
-この実測値を固定するテストは Issue #2 の `@WebMvcTest` 導入後に書く。
+**自動テストは未実装。** 依存（`spring-boot-starter-webmvc-test`）は 2026-12-12 に入ったが、
+この実測値を固定するテストは Issue #2 に残っている2件として未着手である。
 それまでこの節が唯一の記録である。
 
 ## この表の更新ルール

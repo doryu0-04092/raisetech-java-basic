@@ -46,11 +46,11 @@
 | [0013](0013-request-validation-policy.md) | リクエスト検証はBean Validationで行い、必須化は項目ごとに判断する | 一部置換（ADR-0020） | 2026-11-17 |
 | [0014](0014-uuid-pattern-as-constant.md) | UUIDの正規表現は定数に切り出し、カスタムアノテーションは作らない | 承認 | 2026-11-19 |
 | [0015](0015-defer-sequential-id-for-courses.md) | students_courses の主キーを連番にする案は、認証認可の実装後まで保留する | 承認 | 2026-11-19 |
-| [0016](0016-global-exception-handler-5xx.md) | 例外処理を @RestControllerAdvice に集約し、まず5xxのみを実装する | 一部置換（ADR-0018, 0019） | 2026-11-19 |
+| [0016](0016-global-exception-handler-5xx.md) | 例外処理を @RestControllerAdvice に集約し、まず5xxのみを実装する | 一部置換（ADR-0018, 0019, 0030） | 2026-11-19 |
 | [0017](0017-validation-message-single-in-body.md) | 検証違反はメッセージ1件のみをレスポンスに入れ、全件はログに残す | 承認 | 2026-11-19 |
 | [0018](0018-remove-catch-all-exception-handler.md) | 想定外の例外を拾う catch-all ハンドラを削除し、503の振り分けだけを残す | 承認 | 2026-11-20 |
 | [0019](0019-exception-handler-matches-nested-causes.md) | @ExceptionHandler の型一致は原因チェーンにも及ぶ。ADR-0016 の理由記述を訂正する | 承認 | 2026-11-21 |
-| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 承認 | 2026-11-22 |
+| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 一部置換（ADR-0030） | 2026-11-22 |
 | [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | 承認 | 2026-11-22 |
 | [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える | **提案** | 2026-11-22 |
 | [0023](0023-check-preconditions-before-building.md) | 仕組みを作る前に、その仕組みが目的を果たす前提が揃っているかを問う | 承認 | 2026-11-23 |
@@ -60,7 +60,7 @@
 | [0027](0027-log-level-criteria.md) | ログレベルは「そのログを見た人が何をするか」で決める | 承認 | 2026-11-24 |
 | [0028](0028-unchecked-exceptions-for-business-rules.md) | ビジネスルール違反には非検査例外を使う。ADR-0025の順序に反する選択なので理由を記録する | 承認 | 2026-11-24 |
 | [0029](0029-validate-request-only-checks-before-state-checks.md) | リクエスト単体で判断できる検証（400）を、DBの状態が必要な検証（409）より先に行う | 承認 | 2026-12-10 |
-| [0030](0030-request-id-and-access-log.md) | リクエストIDをMDCで通し、入口・出口のアクセスログを追加する | **提案** | 2026-12-12 |
+| [0030](0030-request-id-and-access-log.md) | リクエストIDをMDCで通し、入口・出口のアクセスログを追加する | 承認 | 2026-12-12 |
 | [0031](0031-switch-to-pull-request-workflow.md) | Git運用をPRベースに切り替える。`main` 直コミットを禁止し Issue → ブランチ → PR → squash とする | 承認 | 2026-12-14 |
 | [0032](0032-h2-for-repository-tests.md) | リポジトリ層のテストにH2を使い、スキーマを手写しで持つ。ADR-0002 のH2却下を上書きする | 承認 | 2026-12-14 |
 
