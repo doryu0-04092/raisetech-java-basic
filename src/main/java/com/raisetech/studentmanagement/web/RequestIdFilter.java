@@ -47,19 +47,45 @@ public class RequestIdFilter extends OncePerRequestFilter {
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
       FilterChain chain) throws ServletException, IOException {
 
-    MDC.put(MDC_KEY, newRequestId());
-    // ヘッダーはレスポンスが確定する前に入れる。後から足しても送信済みなら反映されない。
-    response.setHeader(HEADER_NAME, MDC.get(MDC_KEY));
-
     long startedAt = System.nanoTime();
-    LOG.info("受付 {} {}", request.getMethod(), request.getRequestURI());
     try {
+      String requestId = newRequestId();
+      MDC.put(MDC_KEY, requestId);
+      // ヘッダーはレスポンスが確定する前に入れる。後から足しても送信済みなら反映されない。
+      response.setHeader(HEADER_NAME, requestId);
+
+      // ログに入れるのは getRequestURI()。パーセントエンコードされたままの生のパスのため、
+      // %0A は4文字のまま残り、改行としては出力されない。
+      // getServletPath() / getPathInfo() / getParameter() はデコード済みであり、
+      // ここで使うとログ偽造の入口になる。差し替えてはいけない。
+      LOG.info("受付 {} {}", request.getMethod(), request.getRequestURI());
+
       chain.doFilter(request, response);
-    } finally {
+
       LOG.info("完了 {} {} -> {} ({}ms)", request.getMethod(), request.getRequestURI(),
-          response.getStatus(), (System.nanoTime() - startedAt) / NANOS_PER_MILLI);
+          response.getStatus(), elapsedMillis(startedAt));
+    } catch (Throwable e) {
+      // 例外が外に出た時点では、まだステータスが決まっていない。
+      // Tomcat はフィルターチェーンを抜けたあとに 500 を設定するため、
+      // ここで response.getStatus() を読むと 200 が返る（実測）。
+      // Tomcat 自身もスタックトレースを出すが、そちらは MDC の外で出るため
+      // リクエストIDが付かない。ここで出し直してIDと結びつける。
+      LOG.error("中断 {} {} ({}ms)", request.getMethod(), request.getRequestURI(),
+          elapsedMillis(startedAt), e);
+      throw e;
+    } finally {
       MDC.remove(MDC_KEY);
     }
+  }
+
+  /**
+   * 開始からの経過ミリ秒を返します。
+   *
+   * @param startedAt {@code System.nanoTime()} で取った開始時刻
+   * @return 経過ミリ秒
+   */
+  private long elapsedMillis(long startedAt) {
+    return (System.nanoTime() - startedAt) / NANOS_PER_MILLI;
   }
 
   /**
