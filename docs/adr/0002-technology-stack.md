@@ -40,13 +40,13 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
   ADR-0007 の段階2でテンプレートを静的HTMLに置き換えた時点で削除する
 - `spring-boot-starter-validation` は**入っていない**。ADR-0009 を採用する場合に必要になる
 
-> **※ テストスライス2件が未導入であることを 2026-12-12 に確認した。うち1件は同日に導入した（下記の追記）。**
+> **※ テストスライス2件が未導入であることを 2026-12-12 に確認した。2件とも導入済み（下記の追記）。**
 > どちらも**今後テストを行う際に必要になる**ため、導入時は本ADRに追記する。
 >
 > | 必要なもの | 用途 | 状態 |
 > |---|---|---|
 > | `org.springframework.boot:spring-boot-starter-webmvc-test` | `@WebMvcTest`。URLのパス・`@Valid` の付け忘れ・400応答が ProblemDetail の形かを検証する | **導入済み（2026-12-12）** |
-> | `org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0` | `@MybatisTest`。SQLの列名・`WHERE` 句・DB制約を検証する（動画43） | **未導入** |
+> | `org.mybatis.spring.boot:mybatis-spring-boot-starter-test:4.1.0` | `@MybatisTest`。SQLの列名・`WHERE` 句・DB制約を検証する（動画43） | **導入済み（2026-12-14）** |
 >
 > **`@WebMvcTest` は Spring Boot 4 で別の成果物に分かれた。**
 > Boot 3 では `spring-boot-starter-test` に同梱されていたため、宣言なしで使えた。
@@ -107,6 +107,9 @@ RaiseTech Javaコースの指定に従って受講生管理システムを構築
 - **ローカルにMySQLを直接インストール** — 却下。アンインストールが面倒で、
   学習用のため最終的に環境ごと破棄する前提に合わない
 - **H2（インメモリDB）** — 却下。本番と同じMySQLで検証したい
+  - **2026-12-14 に ADR-0032 がこの判断を上書きした。** リポジトリ層のテストは H2 で実行する。
+    本番と同じMySQLで検証する方針は達成できていない。`schema.sql` が `db/migration` の
+    手写しになり、両者のズレを検出できない代償を負う（ADR-0032 参照）
 
 ## 補足: Javaバージョンの固定について
 

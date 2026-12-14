@@ -28,9 +28,10 @@ public interface StudentRepository {
    * <p>引いている列は {@code email} ではなく生成列 {@code email_key} です。
    * DBの一意制約 {@code uk_students_email_live} と同じ列を見るためで、
    * {@code is_deleted = false} を書く必要がありません（ADR-0026）。
-   * <b>{@code email_key} の計算式を変えたらこのSQLも見直してください。</b>
+   * <b>{@code email_key} の計算式を変えたら、このSQLと
+   * {@code src/test/resources/schema.sql} の両方を見直してください。</b>
    * 放置しても例外は出ず、静かに誤った件数を返します。
-   * テストで固定する作業は Issue #1。
+   * テストは手写しのスキーマで動くため、本番の定義を変えても落ちません（ADR-0032）。
    *
    * <p>大文字小文字は区別しません（照合順序 {@code utf8mb4_0900_ai_ci}）。
    *
