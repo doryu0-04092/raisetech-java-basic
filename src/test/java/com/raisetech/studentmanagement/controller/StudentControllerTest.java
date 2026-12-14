@@ -554,6 +554,36 @@ class StudentControllerTest {
         .allSatisfy(event -> assertThat(event.getFormattedMessage()).hasSizeLessThan(1000));
   }
 
+  // 型変換に失敗した値は、クエリパラメータからも改行付きで届く。
+  // 拒否された値は forLog を通るが、Spring の既定メッセージには同じ値が生のまま入る。
+  // 既定メッセージを messageOf に通さないと、同じ行の後半だけ改行が素通りする。
+  @Test
+  void クエリパラメータで送られた改行もログから落ちること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get("/students")
+        .param("isDeleted", "yes\n2026-12-14 WARN 99999 --- [deadbeef] 偽造した行\r\tX"));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n")
+            .doesNotContain("\r"));
+  }
+
+  // ageFrom は数値のため @Size が効かず、長さを縛るのは forLog の200文字打ち切りだけ。
+  // 既定メッセージには打ち切り前の値が丸ごと入るため、通さないと行長の上限が無くなる。
+  @Test
+  void クエリパラメータの長すぎる値がログで切られること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get("/students").param("ageFrom", "9".repeat(3000)));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage()).hasSizeLessThan(1000));
+  }
+
   // ===== E. レスポンスの形式 =====
 
   @Test

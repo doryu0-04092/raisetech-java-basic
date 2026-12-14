@@ -225,6 +225,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * @param request 受け取ったリクエスト
    * @return 400のレスポンス
    */
+  // 親の実装を確実に止めるため @Override を付ける。署名がずれたらコンパイルで落ちる。
+  @Override
   protected ResponseEntity<Object> handleTypeMismatch(
       TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status,
       WebRequest request) {
@@ -486,6 +488,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return MDC.get(RequestIdFilter.MDC_KEY);
   }
 
+
+  /**
+   * 項目の違反から、レスポンスにもログにも出してよいメッセージを選びます。
+   *
+   * <p>型変換に失敗した違反（{@code isBindingFailure()} が true）では、
+   * Spring が組み立てる既定のメッセージにクライアントが送った値がそのまま入ります。
+   * そのまま出すと、レスポンスへの値の混入と、ログへの改行の混入の両方が起きます。
+   * 値は {@code forLog} を通した形でのみログに出すため、ここでは固定の文言に差し替えます。
+   *
+   * <p>制約違反（{@code @Size} など）の既定メッセージはこちらで定義した固定文言のため、
+   * そのまま使います。
+   *
+   * @param fieldError 項目に紐づく違反
+   * @return 出してよいメッセージ
+   */
+  private String messageOf(FieldError fieldError) {
+    return fieldError.isBindingFailure() ? MESSAGE_TYPE_MISMATCH : fieldError.getDefaultMessage();
+  }
+
   /**
    * クライアントに返す1件を選びます。
    *
@@ -502,7 +523,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * </pre>
    *
    * 検証を通った値だけをレスポンスに入れる方針（ADR-0020 Q1）に反するため、
-   * 固定の文言に差し替えます。値はログにだけ出します（ADR-0033）。
+   * 固定の文言に差し替えます。差し替えは {@link #messageOf(FieldError)} が行います（ADR-0033）。
+   * 値は {@code forLog} を通した形でログに出します。
    *
    * <p>{@code isBindingFailure()} は「値を型に変換できなかった」違反で true になります。
    * 制約違反（{@code @Size} など）では false です。
@@ -513,9 +535,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private String firstMessage(BindingResult bindingResult) {
     Optional<String> fromField = bindingResult.getFieldErrors().stream()
         .sorted(Comparator.comparing(FieldError::getField))
-        .map(error -> error.isBindingFailure()
-            ? MESSAGE_TYPE_MISMATCH
-            : error.getDefaultMessage())
+        .map(this::messageOf)
         .filter(Objects::nonNull)
         .findFirst();
 
@@ -544,7 +564,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return bindingResult.getAllErrors().stream()
         .map(error -> error instanceof FieldError fieldError
             ? "%s=[%s] %s".formatted(fieldError.getField(), forLog(fieldError.getRejectedValue()),
-            fieldError.getDefaultMessage())
+            messageOf(fieldError))
             : "%s %s".formatted(error.getObjectName(), error.getDefaultMessage()))
         .collect(Collectors.joining(" / "));
   }

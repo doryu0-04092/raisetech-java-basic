@@ -160,13 +160,69 @@ SQL は MyBatis の `#{}` でバインドし、`LIKE CONCAT('%', #{name}, '%')` 
 - **コース側の条件で絞ると `DISTINCT` が要る。** 1受講生が複数コースを持つため、
   `JOIN` すると同じ受講生が複数行返る
 
-### 型変換エラーが既定の形で返っていた
+### 型変換エラーで、送った値がそのまま応答とログに出ていた
 
-`ageFrom=abc` のように数値でない値を送ると `MethodArgumentTypeMismatchException` が
-飛ぶ。**これを受けるハンドラが無く、親クラスの既定で400は返るものの、
-日本語の文言も `requestId` も `timestamp` も付いていなかった。**
-Issue #5（存在しないURLの404）と同じ形の不足である。
-本ADRの実装で `handleTypeMismatch` を上書きし、他の4xxと同じ形に揃える。
+`ageFrom=abc` のように型の合わない値を送ったときの扱いに、2つの漏れがあった。
+
+**どちらも、クエリパラメータを受け取るまでは到達経路が無かった。**
+他の項目はすべて `@RequestBody`（型エラーは Jackson が投げる）か
+`String` のパス変数（変換が起きない）で、型変換の失敗そのものが発生しなかった。
+`@Valid StudentSearchCondition` がこのアプリで最初の `@ModelAttribute` 束縛になる。
+
+#### 1. 応答に値が入っていた
+
+親クラスの既定の文言が、そのままレスポンスに出ていた。
+
+```
+{"detail":"Failed to convert property value of type 'java.lang.String' to required
+  type 'java.lang.Integer' for property 'ageFrom'; For input string: \"SECRET値\""}
+```
+
+検証を通った値だけをレスポンスに入れる方針（ADR-0020 Q1）に反する。
+固定の文言 `検索条件の値の形式が正しくありません。` に差し替える。
+
+#### 2. ログに改行が素通りしていた
+
+**1を直しただけでは足りなかった。** `allViolationsForLog` は
+拒否された値を `forLog` に通す一方、その隣に既定のメッセージを連結しており、
+**同じ値の生のコピーが同じ行の後半に出ていた**（実測）。
+
+```
+GET /students?isDeleted=yes%0A2026-12-14%20WARN%2099999%20---%20%5Bdeadbeef%5D%20FORGED%0D%09X
+```
+
+```
+リクエストの検証に失敗（1件） GET /students: isDeleted=[yes_2026-12-14 WARN 99999 --- [deadbeef] FORGED__X] Failed to convert property value of ... Invalid boolean value [yes
+2026-12-14 WARN 99999 --- [deadbeef] FORGED
+	X]
+```
+
+前半は `forLog` が改行を潰しているが、後半は本物の改行を含む偽造行になっている。
+`forLog` の200文字打ち切りも同じ理由で効かず、3000文字を送ると
+**3441文字のログ行**が出た。`ageFrom` / `ageTo` / `isDeleted` は数値・真偽値のため
+`@Size` が効かず、長さを縛るものが `forLog` しか無い。
+
+既存のログ偽造テストはパス変数とリクエストボディしか通っておらず、
+この経路は覆われていなかった。
+
+#### 対処
+
+レスポンスとログの両方で、同じ差し替えを通す。
+
+| 箇所 | 対処 |
+| --- | --- |
+| `messageOf(FieldError)` | `isBindingFailure()` なら固定文言を返す。レスポンスとログで共用する |
+| `firstMessage(BindingResult)` | `messageOf` を通す |
+| `allViolationsForLog(BindingResult)` | 既定メッセージを直接出さず `messageOf` を通す |
+| `handleTypeMismatch` | `@Override` を付ける。署名がずれて親の既定が復活したらコンパイルで落ちる |
+
+クエリパラメータ経由の改行と長さのテストを追加した。
+どちらも `messageOf` を外すと落ちることを確認済み。
+
+**`handleTypeMismatch` 自体には現時点で到達経路が無い。**
+クエリパラメータの型変換失敗は `TypeMismatchException` ではなく、
+`MethodArgumentNotValidException` の中の `FieldError`（`isBindingFailure() == true`）
+として届く（実測）。二重防御として残すが、テストは書けない。
 
 ### 見直す引き金
 
