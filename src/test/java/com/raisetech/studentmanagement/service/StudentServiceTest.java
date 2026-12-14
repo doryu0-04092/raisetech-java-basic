@@ -278,108 +278,92 @@ class StudentServiceTest {
   }
 
   // ------------------------------------------------------------------
-  // updateStudent（更新）
+  // updateStudent（受講生自身の更新）
   // ------------------------------------------------------------------
 
   @Test
-  void 受講生詳細の更新_受講生とコース情報が更新されること() {
+  void 受講生の更新_受講生が更新されること() {
     Student student = new Student();
     student.setId("id-1");
     student.setEmail("a@example.com");
 
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    course.setStudentId("id-1");
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
     when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
     when(repository.updateStudent(student)).thenReturn(1);
-    when(repository.updateStudentCourse(course)).thenReturn(1);
 
-    sut.updateStudent(studentDetail);
+    sut.updateStudent(student);
 
     // 重複チェックに「自分のID」を除外対象として渡していること。
     // 自分のメールをそのまま送っても409にならないのはこのため。
     // 実際に除外されるかはSQLの責任なので RepositoryTest の担当。
     verify(repository, times(1)).countLivingStudentsByEmail("a@example.com", "id-1");
     verify(repository, times(1)).updateStudent(student);
-    verify(repository, times(1)).updateStudentCourse(course);
-  }
 
-  @Test
-  void 受講生詳細の更新_コースの受講生IDはサーバーが親のIDで埋めること() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("a@example.com");
-
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    // studentId を設定しない。StudentCourseUpdateRequest にこの項目は無いため、
-    // API経由では常に null で届く（ADR-0021）。
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
-    when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
-    when(repository.updateStudent(student)).thenReturn(1);
-    when(repository.updateStudentCourse(course)).thenReturn(1);
-
-    sut.updateStudent(studentDetail);
-
-    // 親の受講生IDがコース情報に設定されたこと。SQLの AND student_id がこの値を使う
-    verify(repository, times(1)).updateStudentCourse(courseCaptor.capture());
-    assertThat(courseCaptor.getValue().getStudentId()).isEqualTo("id-1");
-  }
-
-  @Test
-  void 受講生詳細の更新_メールアドレスが重複している場合はDuplicateEmailExceptionを投げること() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("taken@example.com");
-
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    course.setStudentId("id-1");       // サービスが上書きするので値は影響しない
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
-    when(repository.countLivingStudentsByEmail("taken@example.com", "id-1")).thenReturn(1);
-
-    DuplicateEmailException actual =
-        assertThrows(DuplicateEmailException.class, () -> sut.updateStudent(studentDetail));
-
-    assertThat(actual.getEmail()).isEqualTo("taken@example.com");
-
-    // 重複判定で止まるので、更新に進んでいないこと
-    verify(repository, never()).updateStudent(any());
+    // コースには触らないこと（ADR-0022 の案B改で別のメソッドに分けた）
     verify(repository, never()).updateStudentCourse(any());
   }
 
   @Test
-  void 受講生詳細の更新_該当する受講生が0件の場合はStudentNotFoundExceptionを投げること() {
+  void 受講生の更新_メールアドレスが重複している場合はDuplicateEmailExceptionを投げること() {
+    Student student = new Student();
+    student.setId("id-1");
+    student.setEmail("taken@example.com");
+
+    when(repository.countLivingStudentsByEmail("taken@example.com", "id-1")).thenReturn(1);
+
+    DuplicateEmailException actual =
+        assertThrows(DuplicateEmailException.class, () -> sut.updateStudent(student));
+
+    assertThat(actual.getEmail()).isEqualTo("taken@example.com");
+
+    // 重複判定で止まるので、DBを1行も書き換えていないこと（ADR-0029）
+    verify(repository, never()).updateStudent(any());
+  }
+
+  @Test
+  void 受講生の更新_該当する受講生が0件の場合はStudentNotFoundExceptionを投げること() {
     Student student = new Student();
     student.setId("id-1");
     student.setEmail("a@example.com");
-
-    StudentCourse course = new StudentCourse();
-    course.setId("course-1");
-    course.setStudentId("id-1");
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
 
     when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
     when(repository.updateStudent(student)).thenReturn(0);   // 更新件数0
 
     StudentNotFoundException actual =
-        assertThrows(StudentNotFoundException.class, () -> sut.updateStudent(studentDetail));
+        assertThrows(StudentNotFoundException.class, () -> sut.updateStudent(student));
+
+    assertThat(actual.getStudentId()).isEqualTo("id-1");
+  }
+
+  // ------------------------------------------------------------------
+  // updateStudentCourse（コース1件の更新）
+  // ------------------------------------------------------------------
+
+  @Test
+  void コースの更新_コースが更新されること() {
+    StudentCourse course = new StudentCourse();
+    course.setId("course-1");
+    course.setStudentId("id-1");
+
+    when(repository.searchStudent("id-1")).thenReturn(new Student());
+    when(repository.updateStudentCourse(course)).thenReturn(1);
+
+    sut.updateStudentCourse(course);
+
+    verify(repository, times(1)).updateStudentCourse(course);
+  }
+
+  // コースの更新SQLは students_courses しか見ないため、受講生の生存確認を
+  // ここで行わないと削除済みの受講生のコースが書き換わる（ADR-0020 Q19）。
+  @Test
+  void コースの更新_受講生がいない場合はStudentNotFoundExceptionを投げること() {
+    StudentCourse course = new StudentCourse();
+    course.setId("course-1");
+    course.setStudentId("id-1");
+
+    when(repository.searchStudent("id-1")).thenReturn(null);
+
+    StudentNotFoundException actual =
+        assertThrows(StudentNotFoundException.class, () -> sut.updateStudentCourse(course));
 
     assertThat(actual.getStudentId()).isEqualTo("id-1");
 
@@ -388,85 +372,18 @@ class StudentServiceTest {
   }
 
   @Test
-  void 受講生詳細の更新_該当するコースが0件の場合はStudentCourseNotFoundExceptionを投げること() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("a@example.com");
-
+  void コースの更新_該当するコースが0件の場合はStudentCourseNotFoundExceptionを投げること() {
     StudentCourse course = new StudentCourse();
     course.setId("course-1");
     course.setStudentId("id-1");
 
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(course));
-
-    when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
-    when(repository.updateStudent(student)).thenReturn(1);
+    when(repository.searchStudent("id-1")).thenReturn(new Student());
     when(repository.updateStudentCourse(course)).thenReturn(0);   // 更新件数0
 
     StudentCourseNotFoundException actual =
-        assertThrows(StudentCourseNotFoundException.class, () -> sut.updateStudent(studentDetail));
+        assertThrows(StudentCourseNotFoundException.class, () -> sut.updateStudentCourse(course));
 
     assertThat(actual.getCourseId()).isEqualTo("course-1");
     assertThat(actual.getStudentId()).isEqualTo("id-1");
-  }
-
-  @Test
-  void 受講生詳細の更新_コース情報がnullの場合はコース更新をせず正常終了すること() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("a@example.com");
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(null);
-
-    when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
-    when(repository.updateStudent(student)).thenReturn(1);
-
-    sut.updateStudent(studentDetail);
-
-    verify(repository, times(1)).updateStudent(student);
-    verify(repository, never()).updateStudentCourse(any());
-  }
-
-  @Test
-  void 受講生詳細の更新_コースの2件目が0件だった場合は3件目に進まないこと() {
-    Student student = new Student();
-    student.setId("id-1");
-    student.setEmail("a@example.com");
-
-    StudentCourse courseA = new StudentCourse();
-    courseA.setId("course-1");
-    courseA.setStudentId("id-1");
-    StudentCourse courseB = new StudentCourse();
-    courseB.setId("course-2");
-    courseB.setStudentId("id-1");
-    StudentCourse courseC = new StudentCourse();
-    courseC.setId("course-3");
-    courseC.setStudentId("id-1");
-
-    StudentDetail studentDetail = new StudentDetail();
-    studentDetail.setStudent(student);
-    studentDetail.setStudentCourses(List.of(courseA, courseB, courseC));
-
-    when(repository.countLivingStudentsByEmail("a@example.com", "id-1")).thenReturn(0);
-    when(repository.updateStudent(student)).thenReturn(1);
-    when(repository.updateStudentCourse(courseA)).thenReturn(1);
-    when(repository.updateStudentCourse(courseB)).thenReturn(0);
-    // courseC はスタブを置かない。到達しないことを下で検証する。
-
-    StudentCourseNotFoundException actual =
-        assertThrows(StudentCourseNotFoundException.class, () -> sut.updateStudent(studentDetail));
-
-    assertThat(actual.getCourseId()).isEqualTo("course-2");
-
-    verify(repository, times(1)).updateStudentCourse(courseA);
-    verify(repository, times(1)).updateStudentCourse(courseB);
-    verify(repository, never()).updateStudentCourse(courseC);
-
-    // この時点で1件目の更新は実行済みである。整合性を保つのは @Transactional の
-    // ロールバックだが、それはこの単体テストでは動いていない（結合テスト待ち）。
   }
 }

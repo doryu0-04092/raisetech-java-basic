@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "b2c7e41a-9d55-4e18-9c33-5a1f0e7d2a11",
-    "name": "受講生管理システム (REST化後)",
-    "description": "動画34までのREST化を適用した後のエンドポイント一式。\n\n【コードとの対応】\n  GET  /studentList      → StudentController#getStudentList\n  GET  /student/{id}     → StudentController#getStudent\n  POST /registerStudent  → StudentController#registerStudent\n  POST /updateStudent    → StudentController#updateStudent\n\nこのファイルは自動生成ではなく、コードから手で同期している。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n07と08は既知の未対応事項の再現用。\n対応方針は docs/adr/0009-partial-update-handling.md。",
+    "name": "受講生管理システム (リソースベースURL)",
+    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n\n【コードとの対応】\n  GET   /students                           → StudentController#getStudentList\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent\n  PATCH /students/{id}                      → StudentController#updateStudent\n  PATCH /students/{id}/courses/{courseId}   → StudentController#updateStudentCourse\n\nこのファイルは自動生成ではなく、コードから手で同期している。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -15,116 +15,211 @@
       "value": "3f2504e0-4f89-41d3-9a0c-0305e82c3302"
     },
     {
-      "key": "course3Id",
+      "key": "courseId",
       "value": "7f8a9b0c-1d2e-4f30-8a1b-000000000003"
     }
   ],
   "item": [
     {
-      "name": "01 受講生一覧検索 (GET /studentList)",
+      "name": "01 受講生一覧検索 (GET /students)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["students"]
+        },
+        "description": "期待: 200\n\n削除済み（is_deleted = true）を除いた全件が返る（ADR-0020 Q3）。\n検索条件は受け取らない。条件付き検索は ADR-0033 で追加する。"
+      },
+      "response": []
+    },
+    {
+      "name": "02 受講生単一検索 (GET /students/{id})",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "{{studentId}}"]
+        },
+        "description": "期待: 200\n\nレスポンスヘッダーの X-Request-Id と、エラー時のボディの requestId が\n同じ値を指す（ADR-0030）。正常系ではボディにIDは入らない。"
+      },
+      "response": []
+    },
+    {
+      "name": "03 受講生登録 (POST /students)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["students"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"student\": {\n    \"name\": \"REST 登録テスト\",\n    \"kanaName\": \"レスト トウロクテスト\",\n    \"nickname\": \"レストくん\",\n    \"email\": \"rest-test@example.com\",\n    \"area\": \"北海道札幌市\",\n    \"age\": 20,\n    \"gender\": \"その他\",\n    \"remark\": \"リソースベースURLでの登録確認\"\n  },\n  \"studentCourses\": [\n    {\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 200。採番したIDを含む登録結果が返る。\n\n登録では受講生とコースを1回で作るため、student という箱と\nstudentCourses がそのまま残っている。コースは1件以上必須（ADR-0020 Q9・Q11）。\n\nid・studentId・受講期間はサーバーが決めるため、送っても入る場所が無い。\n400ではなく200で無視される（ADR-0020 Q7・Q22）。\n\n2回目以降はメールアドレスの重複で409になる。"
+      },
+      "response": []
+    },
+    {
+      "name": "04 受講生更新 (PATCH /students/{id})",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "{{studentId}}"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"鈴木 花子\",\n  \"kanaName\": \"スズキ ハナコ\",\n  \"nickname\": \"ハナ\",\n  \"email\": \"suzuki@example.com\",\n  \"area\": \"大阪府大阪市\",\n  \"age\": 35,\n  \"gender\": \"女性\",\n  \"remark\": \"ADR-0022：IDをパスに移した後の更新\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 200「更新処理が成功しました。」\n\nコース情報はここでは変更できない。05 が1件ずつ受け持つ。\n\n省略した項目は現在値のまま残る（ADR-0009 案C）。\n上のボディから area を消して送れば、地域が維持されることを確認できる。\nisDeleted も省略でき、省略すれば現在のキャンセル状態が維持される。\n\nisDeleted を true にすると論理削除になる。false に戻す復活はできない（Q18）。"
+      },
+      "response": []
+    },
+    {
+      "name": "05 コース更新 (PATCH /students/{id}/courses/{courseId})",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}/courses/{{courseId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "{{studentId}}", "courses", "{{courseId}}"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courseName\": \"AWSコース\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 200「更新処理が成功しました。」\n\n変更できるのはコース名だけ。受講期間はサーバーが登録時に決めるため\n更新対象外（ADR-0020 Q15）。ボディに startDate / endDate を書いても無視される。\n\n他人のコースIDを送った場合と、存在しないコースIDを送った場合は\nどちらも同じ404・同じ文言になる（ADR-0020 Q8・Q10）。\n区別して返すと「そのコースは存在するが他人のものだ」と伝えてしまう。\n\nPUT ではなく PATCH である理由は ADR-0022。PUT にすると\n「送らなかったコースは削除される」という意味になる。"
+      },
+      "response": []
+    },
+    {
+      "name": "06 存在しないIDで単一検索 → 404",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students/00000000-0000-4000-8000-000000000000",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "00000000-0000-4000-8000-000000000000"]
+        },
+        "description": "期待: 404 application/problem+json\n\n{\n  \"detail\": \"指定されたIDの受講生が見つかりません。\",\n  \"instance\": \"/students/00000000-...\",\n  \"status\": 404, \"title\": \"Not Found\",\n  \"requestId\": \"...\", \"timestamp\": \"...\"\n}\n\n文言にIDは含まない。instance に同じ値が入るため重複する（ADR-0022）。\n削除済みのIDも同じ404になる（ADR-0020 Q4・Q19）。"
+      },
+      "response": []
+    },
+    {
+      "name": "07 UUID形式でないIDで単一検索 → 400",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students/no-such-id",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "no-such-id"]
+        },
+        "description": "期待: 400「IDの形式が正しくありません」\n\n404と分けるのはクライアントのバグ検出のため。undefined を渡した場合に\n「データが無い」と誤解させない（ADR-0020 Q1）。"
+      },
+      "response": []
+    },
+    {
+      "name": "08 存在しないURL → 404",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/nonexistent",
+          "host": ["{{baseUrl}}"],
+          "path": ["nonexistent"]
+        },
+        "description": "期待: 404 application/problem+json「指定されたURLは存在しません。」\n\n他の4xxと同じ形（requestId と timestamp を含む）になることの確認。\nIssue #5 で対応した。"
+      },
+      "response": []
+    },
+    {
+      "name": "09 旧URL (GET /studentList) → 404",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/studentList",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "studentList"
-          ]
+          "host": ["{{baseUrl}}"],
+          "path": ["studentList"]
         },
-        "description": "期待: 200 / Content-Type: application/json\n\nStudentDetail の配列が返る。\nstudent と studentCourses が並ぶ構造を Body タブで確認する。\nキャンセル（論理削除）済みの受講生も含まれる。"
+        "description": "期待: 404\n\n旧URLは残していない（ADR-0022）。外部クライアントが存在しないため\n後方互換性を保つ理由がない。\n\nパスごと消えているので405ではなく404になる。\n/registerStudent・/updateStudent も同じく404。"
       },
       "response": []
     },
     {
-      "name": "02 受講生単一検索 (GET /student/{id})",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/student/{{studentId}}",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "student",
-            "{{studentId}}"
-          ]
-        },
-        "description": "期待: 200 / StudentDetail 1件\n\nURLが /updateStudent?id=... から /student/{id} に変わった。\nクエリパラメータ(@RequestParam)からパス変数(@PathVariable)への移行。\n値はURLのパスに入るので Params のクエリ欄には現れない。\n別の受講生を取りたいときはコレクション変数 studentId を書き換える。"
-      },
-      "response": []
-    },
-    {
-      "name": "03 受講生更新 (POST /updateStudent) ★動画33の課題",
+      "name": "10 壊れたJSONで登録 → 400",
       "request": {
         "method": "POST",
         "header": [
           {
             "key": "Content-Type",
-            "value": "application/json; charset=UTF-8"
+            "value": "application/json"
           }
         ],
         "url": {
-          "raw": "{{baseUrl}}/updateStudent",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "updateStudent"
-          ]
+          "raw": "{{baseUrl}}/students",
+          "host": ["{{baseUrl}}"],
+          "path": ["students"]
         },
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"student\": {\n    \"id\": \"{{studentId}}\",\n    \"name\": \"鈴木 花子\",\n    \"kanaName\": \"スズキ ハナコ\",\n    \"nickname\": \"ハナ\",\n    \"email\": \"suzuki@example.com\",\n    \"area\": \"大阪府大阪市\",\n    \"age\": 35,\n    \"gender\": \"女性\",\n    \"remark\": \"動画33の課題：RequestBodyでJSON更新\",\n    \"isDeleted\": false\n  },\n  \"studentCourses\": [\n    {\n      \"id\": \"{{course3Id}}\",\n      \"studentId\": \"{{studentId}}\",\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
+          "raw": "{\n  \"student\": { \"name\": \"x\" },\n  \"studentCourses\": [ { \"courseName\": \"Javaコース\" }",
           "options": {
             "raw": {
               "language": "json"
             }
           }
         },
-        "description": "★これが動画33の課題。\n期待: 200 / ボディに「更新処理が成功しました。」\n\n@RequestBody がボディのJSONを Jackson で StudentDetail に変換する。\n\n【このボディはDBの現在値と同じ値にしてある】\n何度実行しても内容が変わらないので、繰り返し実行してよい。\n値を書き換えて実行するとDBもその値に変わるので注意。\n\n【id について】\nid を省略しても失敗はしない。SQLが WHERE id = NULL になって0件更新になり、\nそれでも 200 と成功メッセージが返る。\n更新されたかどうかはレスポンスから判断できない。"
+        "description": "期待: 400「リクエストの形式が正しくありません。JSONの構文を確認してください。」\n\nJacksonの例外メッセージ（行番号・列番号・送った内容）は返さない。\n返すと送信内容がそのままエコーされる（Issue #2）。"
       },
       "response": []
     },
     {
-      "name": "04 受講生登録 (POST /registerStudent)",
+      "name": "11 更新をフォーム形式で送る → 415",
       "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json; charset=UTF-8"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/registerStudent",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "registerStudent"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"student\": {\n    \"name\": \"REST 登録テスト\",\n    \"kanaName\": \"レスト トウロクテスト\",\n    \"nickname\": \"レストくん\",\n    \"email\": \"rest-test@example.com\",\n    \"area\": \"北海道札幌市\",\n    \"age\": 20,\n    \"gender\": \"その他\",\n    \"remark\": \"REST化の登録確認\"\n  },\n  \"studentCourses\": [\n    {\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "description": "期待: 200 / 登録された StudentDetail が丸ごと返る\n\n以前はメッセージ文字列だったが、採番されたUUIDを知るため\n登録結果そのものを返す形に変更した。\n\nレスポンスで次の4つがサーバー側で埋まっていることを確認する。\n  student.id                  UUID（Serviceが採番）\n  studentCourses[].id         UUID（Serviceが採番）\n  studentCourses[].startDate  実行時刻\n  studentCourses[].endDate    実行時刻の1年後\n\n【送っていない項目】\nid       送ってもサーバー側で上書きされる。\nisDeleted INSERT文が false を直接書いているため、送っても無視される。\n\n【注意】実行するたびに受講生が1件増える。確認が済んだら削除すること。"
-      },
-      "response": []
-    },
-    {
-      "name": "05 更新をフォーム形式で送る → 415",
-      "request": {
-        "method": "POST",
+        "method": "PATCH",
         "header": [
           {
             "key": "Content-Type",
@@ -132,97 +227,20 @@
           }
         ],
         "url": {
-          "raw": "{{baseUrl}}/updateStudent",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "updateStudent"
-          ]
+          "raw": "{{baseUrl}}/students/{{studentId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["students", "{{studentId}}"]
         },
         "body": {
           "mode": "urlencoded",
           "urlencoded": [
             {
-              "key": "student.id",
-              "value": "{{studentId}}"
-            },
-            {
-              "key": "student.name",
+              "key": "name",
               "value": "鈴木 花子"
             }
           ]
         },
-        "description": "期待: 415 Unsupported Media Type\n\n動画33 35:30「フォームデータはダメです」の再現。\n@RequestBody は application/json しか受け付けない。\nREST化前はこの形式が正解だったので、何が変わったかを対比で確認する用。\nボディを読む前に Content-Type で弾かれるため、中身が何でも結果は同じ。\nDBは変更されない。"
-      },
-      "response": []
-    },
-    {
-      "name": "06 削除した新規登録フォーム (GET /newStudent) → 404",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/newStudent",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "newStudent"
-          ]
-        },
-        "description": "期待: 404 Not Found\n\n空のフォームを描画するだけの入口だったため、\n画面を返さなくなった時点で削除した。\n入力欄の初期表示はフロントエンド側の責務になる。\n\n【比較】旧URL GET /updateStudent?id=xxx は 404 ではなく 405 Method Not Allowed。\nパス自体はPOST用に残っているため。"
-      },
-      "response": []
-    },
-    {
-      "name": "07 存在しないIDで単一検索 → 500【既知の不具合】",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "url": {
-          "raw": "{{baseUrl}}/student/no-such-id",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "student",
-            "no-such-id"
-          ]
-        },
-        "description": "期待: 500（本来は 404 であるべき）\n\nStudentService#searchStudent が repository の戻り値 null を確認せずに\nstudent.getId() を呼ぶため NullPointerException になる。\n@ControllerAdvice も無いので、そのまま500が返る。\n\nDBは変更されないので実行して問題ない。\n対応方針: docs/adr/0009-partial-update-handling.md"
-      },
-      "response": []
-    },
-    {
-      "name": "08 isDeleted を省略して更新 → 500【既知の不具合】",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json; charset=UTF-8"
-          }
-        ],
-        "url": {
-          "raw": "{{baseUrl}}/updateStudent",
-          "host": [
-            "{{baseUrl}}"
-          ],
-          "path": [
-            "updateStudent"
-          ]
-        },
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"student\": {\n    \"id\": \"{{studentId}}\",\n    \"name\": \"鈴木 花子\",\n    \"kanaName\": \"スズキ ハナコ\",\n    \"nickname\": \"ハナ\",\n    \"email\": \"suzuki@example.com\",\n    \"area\": \"大阪府大阪市\",\n    \"age\": 35,\n    \"gender\": \"女性\",\n    \"remark\": \"動画33の課題：RequestBodyでJSON更新\"\n  },\n  \"studentCourses\": [\n    {\n      \"id\": \"{{course3Id}}\",\n      \"studentId\": \"{{studentId}}\",\n      \"courseName\": \"Javaコース\"\n    }\n  ]\n}",
-          "options": {
-            "raw": {
-              "language": "json"
-            }
-          }
-        },
-        "description": "期待: 500（本来は 400 Bad Request であるべき）\n\n03のボディから isDeleted だけを抜いたもの。\nis_deleted は NOT NULL なので、NULL で上書きしようとしてDBが拒否する。\nアプリ側が何も検証していないため、DBのエラーがそのまま500になる。\n\n@Transactional によりUPDATEはロールバックされるのでDBは変わらない。\n実行して問題ない。\n\n【より深刻なケース】\nnickname や area のような NULL 許容の列を省略した場合は 200 が返り、\nその列の値が静かに消える。エラーにならないぶん気づけない。\nDBを壊すためこのコレクションには入れていない。\n\n対応方針: docs/adr/0009-partial-update-handling.md"
+        "description": "期待: 415 Unsupported Media Type\n\n@RequestBody は JSON しか受け取らない。\nHTMLの <form> からの送信が通らないことの確認でもある。\n画面を作り直す際は fetch で JSON を送ることになる（ADR-0007 段階2）。"
       },
       "response": []
     }

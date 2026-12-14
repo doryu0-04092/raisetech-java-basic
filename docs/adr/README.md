@@ -36,7 +36,7 @@
 | [0003](0003-split-students-and-courses.md) | 受講生情報とコース情報を1:Nの別テーブルに分割する | 一部置換（ADR-0020） | 2026-11-15 |
 | [0004](0004-manage-schema-with-flyway.md) | DBスキーマをFlywayで管理する | 承認 | 2026-11-15 |
 | [0005](0005-logical-delete.md) | 削除は論理削除で行う | 一部置換（ADR-0020） | 2026-11-15 |
-| [0006](0006-rest-api.md) | コントローラーをREST API化する | 承認 | 2026-11-15 |
+| [0006](0006-rest-api.md) | コントローラーをREST API化する | 一部置換（ADR-0022） | 2026-11-15 |
 | [0007](0007-frontend-migration-three-stages.md) | フロントエンドを3段階で移行する | 承認 | 2026-11-15 |
 | [0008](0008-handwritten-er-diagram.md) | ER図は手書きで維持し、スキーマ生成ツールを導入しない | 承認 | 2026-11-15 |
 | [0009](0009-partial-update-handling.md) | 全置換更新に部分JSONが届く問題への対応方針 | 承認 | 2026-11-15 |
@@ -50,9 +50,9 @@
 | [0017](0017-validation-message-single-in-body.md) | 検証違反はメッセージ1件のみをレスポンスに入れ、全件はログに残す | 承認 | 2026-11-19 |
 | [0018](0018-remove-catch-all-exception-handler.md) | 想定外の例外を拾う catch-all ハンドラを削除し、503の振り分けだけを残す | 承認 | 2026-11-20 |
 | [0019](0019-exception-handler-matches-nested-causes.md) | @ExceptionHandler の型一致は原因チェーンにも及ぶ。ADR-0016 の理由記述を訂正する | 承認 | 2026-11-21 |
-| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 一部置換（ADR-0030） | 2026-11-22 |
-| [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | 承認 | 2026-11-22 |
-| [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える | **提案** | 2026-11-22 |
+| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 一部置換（ADR-0030, ADR-0022） | 2026-11-22 |
+| [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | 一部置換（ADR-0022） | 2026-11-22 |
+| [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える。複数形にし、コースは1件ずつ `PATCH` する | 承認 | 2026-12-14 |
 | [0023](0023-check-preconditions-before-building.md) | 仕組みを作る前に、その仕組みが目的を果たす前提が揃っているかを問う | 承認 | 2026-11-23 |
 | [0024](0024-walk-cause-chain-for-409.md) | 原因チェーンの走査を409にも適用する | 承認 | 2026-11-23 |
 | [0025](0025-guarantee-coverage-with-types-and-tests.md) | 網羅の保証は判断基準に置かず、型・DB制約・テストに移していく | 承認 | 2026-11-23 |

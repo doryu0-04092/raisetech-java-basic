@@ -1,38 +1,32 @@
 package com.raisetech.studentmanagement.controller.request;
 
 import com.raisetech.studentmanagement.model.Student;
-import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
 /**
  * 受講生の更新リクエストです。
- * {@code POST /updateStudent} のボディの {@code student} に対応します。
+ * {@code PATCH /students/{id}} のボディ全体に対応します。
  *
  * <p><b>入力検証はこのクラスで完結します。</b>
- * {@link #toStudent()} が作る {@link Student} には {@code @Valid} が当たらないため、
+ * {@link #toStudent(String)} が作る {@link Student} には {@code @Valid} が当たらないため、
  * そちらに制約を書いても評価されません（ADR-0021 段階3 で削除済み）。
  *
- * <p>登録用（{@link StudentCreateRequest}）との違いは {@code id} と
- * {@code isDeleted} の2項目です。1クラスでは {@code id} に「無いこと」と
- * 「あること」を同時に要求できませんでした。
+ * <p>受講生IDはURLのパスで受け取るため、このクラスには持ちません（ADR-0022）。
+ * {@link #toStudent(String)} の引数で渡します。
+ *
+ * <p><b>登録用（{@link StudentCreateRequest}）との違いは {@code isDeleted} だけになりました。</b>
+ * ADR-0021 で分割した理由のうち {@code id} の扱いは ADR-0022 で消えています。
  */
 @Getter
 @Setter
 public class StudentUpdateRequest {
 
-  // 更新ではIDが「どの行を更新するか」の指定になるため必須。
-  // 必須でなかった間、ID省略はメール重複チェックで自分の行が数えられ、
-  // 409「そのメールアドレスは既に使われています」が返っていた（ADR-0021）。
-  @NotBlank(message = "IDは必須です")
-  @Pattern(regexp = ValidationPattern.UUID, message = "IDはUUID形式で指定してください")
-  private String id;
 
   @NotBlank(message = "名前は必須です")
   @Size(max = 100, message = "名前は100文字以内で指定してください")
@@ -76,9 +70,10 @@ public class StudentUpdateRequest {
    * 書き忘れてもコンパイルエラーにならず、その項目だけが静かに更新されなく
    * なります。{@code StudentDetailUpdateRequestTest} で固定しています。
    *
+   * @param id URLのパスで受け取った受講生ID
    * @return 受講生
    */
-  Student toStudent() {
+  public Student toStudent(String id) {
     Student student = new Student();
     student.setId(id);
     student.setName(name);

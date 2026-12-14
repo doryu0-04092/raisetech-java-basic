@@ -83,8 +83,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_MALFORMED_BODY =
       "リクエストの形式が正しくありません。JSONの構文を確認してください。";
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
-  private static final String MESSAGE_STUDENT_NOT_FOUND_WITH_ID =
-      "指定されたIDの受講生が見つかりません: %s";
   private static final String MESSAGE_PATH_NOT_FOUND = "指定されたURLは存在しません。";
   private static final String MESSAGE_COURSE_NOT_FOUND =
       "指定されたコース情報が、その受講生のものとして見つかりません。";
@@ -237,7 +235,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     LOG.info("該当する受講生なし {} {} id={}",
         request.getMethod(), request.getRequestURI(), e.getStudentId());
 
-    return buildProblem(HttpStatus.NOT_FOUND, studentNotFoundMessage(e.getStudentId()),
+    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_STUDENT_NOT_FOUND,
         requestId, request.getRequestURI());
   }
 
@@ -436,26 +434,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    */
   private String currentRequestId() {
     return MDC.get(RequestIdFilter.MDC_KEY);
-  }
-
-  /**
-   * 受講生が見つからなかったときの文言を組み立てます。
-   *
-   * <p>IDの値を含めます（ADR-0020 Q1）。含められるのは、その値が
-   * {@code @Pattern} を通っているからです。
-   *
-   * <p>ADR-0022 で {@code id} をパス変数に移した時点で、このメソッドと
-   * {@code MESSAGE_STUDENT_NOT_FOUND_WITH_ID} は削除します。
-   * {@code instance} と重複するためです（ADR-0022 の変更対象に記載済み）。
-   *
-   * @param studentId 見つからなかった受講生ID。送られていない場合は null
-   * @return クライアントに返す文言
-   */
-  private String studentNotFoundMessage(String studentId) {
-    if (studentId == null) {
-      return MESSAGE_STUDENT_NOT_FOUND;
-    }
-    return MESSAGE_STUDENT_NOT_FOUND_WITH_ID.formatted(studentId);
   }
 
   /**

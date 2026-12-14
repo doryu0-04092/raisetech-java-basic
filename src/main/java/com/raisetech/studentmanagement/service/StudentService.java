@@ -131,7 +131,7 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の更新を行います。
+   * 受講生の更新を行います。
    * 現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
    * <p><b>処理の順序を入れ替えてはいけません。</b>
@@ -139,51 +139,62 @@ public class StudentService {
    * <ol>
    *   <li>メールアドレスの重複を検査する（409。ADR-0026）</li>
    *   <li>受講生を更新する（0件なら404）</li>
-   *   <li>コース情報を更新する（0件なら404）</li>
    * </ol>
    *
-   * <p>受講生の更新が0件になるのは、存在しないIDと削除済みの受講生です
-   * （ADR-0020 Q4・Q19）。IDの省略はコントローラーの {@code @NotBlank} が
-   * 400で弾くためここに来ません（ADR-0021。ADR-0020 Q6 を上書き）。
+   * <p>更新が0件になるのは、存在しないIDと削除済みの受講生です
+   * （ADR-0020 Q4・Q19）。IDはURLのパスで受け取るため省略できません（ADR-0022）。
    *
-   * <p>コースの更新が0件になるのは、他人のコースIDと存在しないコースIDです
-   * （ADR-0020 Q8・Q10）。
+   * <p>コース情報はここでは触りません。{@link #updateStudentCourse} が1件ずつ受け持ちます
+   * （ADR-0022 の案B改）。
    *
    * <p>論理削除の操作自体はここを通ります。SQLの条件が見るのは更新前の状態なので、
    * {@code isDeleted} を true にする更新は成立します。復活はできません（Q18）。
    *
    * <p>送られなかった項目はSQLの {@code COALESCE} が現在値を維持します
    * （ADR-0009 案C）。そのため {@code age} を未入力に戻すことはできません。
-   * 挙動は全置換（PUT）ではなく部分更新（PATCH）に相当します（ADR-0022）。
+   * 挙動は全置換（PUT）ではなく部分更新（PATCH）です（ADR-0022）。
    *
-   * @param studentDetail 受講生詳細
+   * @param student 受講生。{@code id} はURLのパスの値が入っていること
    * @throws DuplicateEmailException そのメールアドレスが他の受講生に使われている場合
    * @throws StudentNotFoundException 更新対象の受講生がいない場合（削除済みを含む）
-   * @throws StudentCourseNotFoundException 更新対象のコース情報がその受講生のものとして
-   *     存在しない場合
    */
   @Transactional
-  public void updateStudent(StudentDetail studentDetail) {
-    Student student = studentDetail.getStudent();
-    List<StudentCourse> studentCourses = studentDetail.getStudentCourses();
-
+  public void updateStudent(Student student) {
     verifyEmailIsNotTaken(student.getEmail(), student.getId());
 
     if (repository.updateStudent(student) == 0) {
       throw new StudentNotFoundException(student.getId());
     }
+  }
 
-    // @NotEmpty（StudentDetailUpdateRequest）があるため、API経由では null が来ない。
-    // サービス層はコントローラーの検証に依存しない形にしておく。
-    if (studentCourses == null) {
-      return;
+  /**
+   * コース情報を1件更新します。
+   *
+   * <p><b>受講生の生存確認を先に行います。</b> コースの更新SQLは
+   * {@code students_courses} しか見ないため、削除済みの受講生のコースでも
+   * 書き換わってしまいます。削除済みは存在しない扱いにする判断（ADR-0020 Q19）を
+   * 守るため、ここで404にします。
+   *
+   * <p>コースの更新が0件になるのは、他人のコースIDと存在しないコースIDです
+   * （ADR-0020 Q8・Q10）。どちらも区別せず404にします。区別して返すと
+   * 「そのコースは存在するが他人のものだ」と伝えてしまいます。
+   *
+   * @param studentCourse コース情報。{@code id} と {@code studentId} は
+   *     URLのパスの値が入っていること
+   * @throws StudentNotFoundException 受講生がいない場合（削除済みを含む）
+   * @throws StudentCourseNotFoundException そのコースがその受講生のものとして
+   *     存在しない場合
+   */
+  @Transactional
+  public void updateStudentCourse(StudentCourse studentCourse) {
+    String studentId = studentCourse.getStudentId();
+
+    if (repository.searchStudent(studentId) == null) {
+      throw new StudentNotFoundException(studentId);
     }
 
-    for (StudentCourse studentCourse : studentCourses) {
-      studentCourse.setStudentId(student.getId());
-      if (repository.updateStudentCourse(studentCourse) == 0) {
-        throw new StudentCourseNotFoundException(studentCourse.getId(), student.getId());
-      }
+    if (repository.updateStudentCourse(studentCourse) == 0) {
+      throw new StudentCourseNotFoundException(studentCourse.getId(), studentId);
     }
   }
 
