@@ -151,7 +151,8 @@ ADR-0020 Q8 で塞いだのは、コースの親子の整合性だけである�
 | --- | --- | --- |
 | `spring.datasource.hikari.connection-timeout` が未調整 | 既定の 30000ms のため、DB停止時に 503 が返るまで約30秒かかる。この間スレッドが占有される | ADR-0016、ADR-0018、ADR-0019、ADR-0020 |
 | `ProblemDetail.type` が `about:blank` のまま | 自前のURIを割り当てていない | ADR-0016、`docs/exception-mapping.md` の「レスポンスの形」 |
-| `SELECT *` を明示的な列指定にしていない | `StudentRepository.xml` の 76・153・160 行目が `SELECT *`、37 行目が `SELECT DISTINCT s.*` | `src/main/resources/mapper/StudentRepository.xml` |
+| `SELECT *` を明示的な列指定にしていない | `StudentRepository.xml` の 76・164・177・184 行目が `SELECT *`、37 行目が `SELECT DISTINCT s.*` | `src/main/resources/mapper/StudentRepository.xml` |
+| テスト用スキーマが本番と1点ずれている | V5 の CHECK 制約（`course_statuses.status` を4値に縛る）を H2 に写せていない。同じ CHECK を足すと、H2 は正しい値の `INSERT` まで拒否する（原因未特定）。CHECK の効き目は MySQL で直接確認済み | `src/test/resources/schema.sql` の冒頭、ADR-0035 |
 | `build.gradle` に `toolchain` の指定が無い | 実行時に PATH で見つかった JDK でビルドされる。現在は Temurin 21 のみ（ADR-0002 の記述） | ADR-0002 の「補足: Javaバージョンの固定について」 |
 
 ## このファイルの保ち方
