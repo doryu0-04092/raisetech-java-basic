@@ -16,6 +16,7 @@
 | 3 | 削除済みの個人情報が誰でも一覧できる状態を見直す | 止める | 動画46〜49（2と同時） |
 | 4 | 到達経路の無い例外ハンドラをどうするか決める | 決める | 本番移行前 |
 | 5 | リポジトリを公開してよいか | 止める | 2が終わってから |
+| 6 | SQLのデバッグログを本番で止める | 止める | 動画47以降（1と同時） |
 
 「そのほかの未対応」は本番を止めるものではないが、同じ場所に並べてある。
 
@@ -145,6 +146,36 @@ ADR-0020 Q8 で塞いだのは、コースの親子の整合性だけである�
 
 2 が終わってから。
 
+## 6. SQLのデバッグログを本番で止める
+
+**どこを見るか**
+
+- `src/main/resources/application.properties` の
+  `logging.level.com.raisetech.studentmanagement.repository=debug`
+
+**何を決める・直すか**
+
+この設定があると、MyBatis が**SQLに束縛した値をそのままログに出す。**
+受講生の氏名・フリガナ・メールアドレス・地域が平文でログに残る。
+
+`GlobalExceptionHandler` が通す値は `forLog` で改行を落として200文字で切っているが、
+**MyBatis のログはこの経路を通らない。** `courseName` は `@NotBlank` と
+`@Size(max=100)` しか付いておらず改行を許すため、ログの行を偽造できる。
+
+本番では次のどちらかにする。
+
+- `info` に下げる
+- ローカル開発用のプロファイル（`application-local.properties`）へ移す
+
+**決めないまま出すと何が起きるか**
+
+個人情報がログファイルに蓄積する。ログの保存先・保存期間・アクセス権の設計が
+別途必要になる。改行を含む値でログの行を偽造され、調査が誤導される。
+
+**いつ判断するか**
+
+動画47以降（AWSに移すとき）。1 と同時に行うのが自然。
+
 ## そのほかの未対応（本番を止めるものではない）
 
 | 項目 | 現状 | 見る場所 |
@@ -154,6 +185,8 @@ ADR-0020 Q8 で塞いだのは、コースの親子の整合性だけである�
 | `SELECT *` を明示的な列指定にしていない | `StudentRepository.xml` の 76・164・177・184 行目が `SELECT *`、37 行目が `SELECT DISTINCT s.*` | `src/main/resources/mapper/StudentRepository.xml` |
 | テスト用スキーマが本番と1点ずれている | V5 の CHECK 制約（`course_statuses.status` を4値に縛る）を H2 に写せていない。同じ CHECK を足すと、H2 は正しい値の `INSERT` まで拒否する（原因未特定）。CHECK の効き目は MySQL で直接確認済み | `src/test/resources/schema.sql` の冒頭、ADR-0035 |
 | `build.gradle` に `toolchain` の指定が無い | 実行時に PATH で見つかった JDK でビルドされる。現在は Temurin 21 のみ（ADR-0002 の記述） | ADR-0002 の「補足: Javaバージョンの固定について」 |
+| 生存確認と書き込みが別トランザクションで動く | `searchStudent` で受講生の生存を確かめてから `INSERT` / `UPDATE` する。その間に別のリクエストが論理削除すると、削除済みの受講生にコースや状態が付く。MySQL の REPEATABLE READ では防げない。認証を入れるまでは、同じ受講生を同時に操作する相手がいない | `StudentService` の `addStudentCourse` / `updateCourseStatus` / `updateStudentCourse` |
+| 1受講生あたりのコース数に上限が無い | `POST /students/{id}/courses` を繰り返せば行が無制限に増える。認証が無いため誰でも叩ける。同じコース名の重複も防いでいない（ADR-0020 Q12） | ADR-0036、ADR-0020 Q12 |
 
 ## このファイルの保ち方
 
