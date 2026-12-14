@@ -1,7 +1,8 @@
 package com.raisetech.studentmanagement.controller;
 
+import com.raisetech.studentmanagement.controller.request.StudentCourseUpdateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentDetailCreateRequest;
-import com.raisetech.studentmanagement.controller.request.StudentDetailUpdateRequest;
+import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
 import com.raisetech.studentmanagement.validation.ValidationPattern;
@@ -10,18 +11,31 @@ import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 受講生情報のREST APIを受け付けるコントローラーです。
  *
+ * <p>URLはリソースを指し、操作はHTTPメソッドで表します（ADR-0022）。
+ *
+ * <pre>
+ * GET    /students                              一覧取得
+ * GET    /students/{id}                         1件取得
+ * POST   /students                              登録
+ * PATCH  /students/{id}                         受講生自身の項目を更新
+ * PATCH  /students/{id}/courses/{courseId}      コース1件を更新
+ * </pre>
+ *
  * <p>入力検証は {@code controller.request} 配下のリクエストクラスが行います。
  * ここは変換と委譲だけを行います（ADR-0021）。
  */
 @RestController
+@RequestMapping("/students")
 public class StudentController {
 
   private final StudentService service;
@@ -37,7 +51,7 @@ public class StudentController {
    *
    * @return 受講生詳細一覧（削除済みを除く）
    */
-  @GetMapping("/studentList")
+  @GetMapping
   public List<StudentDetail> getStudentList() {
     return service.searchStudentList();
   }
@@ -49,13 +63,10 @@ public class StudentController {
    * UUIDの形式でないIDは400です。404と分けるのはクライアントのバグ検出のためで、
    * {@code undefined} を渡した場合に「データが無い」と誤解させません（ADR-0020 Q1）。
    *
-   * <p><b>{@code @Pattern} を外してはいけません。</b> 404の文言にIDの値を
-   * 含めているため、未検証のまま任意の文字列がレスポンスに返ります。
-   *
    * @param id 受講生ID。UUID形式であることを検証します
    * @return 受講生詳細
    */
-  @GetMapping("/student/{id}")
+  @GetMapping("/{id}")
   // Spring Framework 6.1 以降は、パラメータに制約アノテーションを付けるだけで
   // 検証が効く（@Validated は不要）。違反時は HandlerMethodValidationException が飛ぶ。
   public StudentDetail getStudent(
@@ -67,6 +78,9 @@ public class StudentController {
   /**
    * 受講生詳細の登録です。採番したIDを含む登録結果を返します。
    *
+   * <p>受講生とコースを1回で作ります。コースを1件以上送ることは必須です
+   * （ADR-0020 Q9・Q11。更新経路の必須は ADR-0022 で外れましたが、登録では維持します）。
+   *
    * <p>サーバーが決める6項目は {@link StudentDetailCreateRequest} にフィールドが
    * 無いため、送られても値の入る場所がありません。400ではなく200で無視されます
    * （ADR-0021。ADR-0020 Q7・Q22）。
@@ -74,7 +88,7 @@ public class StudentController {
    * @param request 受講生詳細の登録内容
    * @return 登録した受講生詳細（採番したIDを含む）
    */
-  @PostMapping("/registerStudent")
+  @PostMapping
   public ResponseEntity<StudentDetail> registerStudent(
       @Valid @RequestBody StudentDetailCreateRequest request) {
     StudentDetail responseStudentDetail = service.registerStudent(request.toStudentDetail());
@@ -83,19 +97,51 @@ public class StudentController {
   }
 
   /**
-   * 受講生詳細の更新です。現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
+   * 受講生自身の項目の更新です。現段階ではキャンセルフラグ（論理削除）の更新もここで行います。
    *
-   * <p>IDの省略は400です（ADR-0021。ADR-0020 Q6 を上書き）。
-   * 存在しないID・削除済みのIDは404で（Q4・Q19）、削除済みを false に戻す
-   * 復活はできません（Q18）。
+   * <p><b>コース情報はここでは変更できません。</b>
+   * {@link #updateStudentCourse} が1件ずつ受け持ちます（ADR-0022 の案B改）。
    *
-   * @param request 受講生詳細の更新内容
+   * <p>送られなかった項目は現在値のまま残ります（ADR-0009 案C）。
+   * 存在しないID・削除済みのIDは404で（ADR-0020 Q4・Q19）、
+   * 削除済みを false に戻す復活はできません（Q18）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param request 受講生の更新内容
    * @return 実行結果
    */
-  @PostMapping("/updateStudent")
+  @PatchMapping("/{id}")
   public ResponseEntity<String> updateStudent(
-      @Valid @RequestBody StudentDetailUpdateRequest request) {
-    service.updateStudent(request.toStudentDetail());
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @Valid @RequestBody StudentUpdateRequest request) {
+    service.updateStudent(request.toStudent(id));
+
+    return ResponseEntity.ok("更新処理が成功しました。");
+  }
+
+  /**
+   * コース情報1件の更新です。
+   *
+   * <p>変更できるのはコース名だけです。受講期間はサーバーが登録時に決めるため
+   * 更新対象外です（ADR-0020 Q15）。
+   *
+   * <p>受講生がいない場合と、そのコースがその受講生のものとして存在しない場合は
+   * どちらも404です（ADR-0020 Q8・Q10・Q19）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param courseId コースID。UUID形式であることを検証します
+   * @param request コース情報の更新内容
+   * @return 実行結果
+   */
+  @PatchMapping("/{id}/courses/{courseId}")
+  public ResponseEntity<String> updateStudentCourse(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "コースIDの形式が正しくありません") String courseId,
+      @Valid @RequestBody StudentCourseUpdateRequest request) {
+    service.updateStudentCourse(request.toStudentCourse(courseId, id));
 
     return ResponseEntity.ok("更新処理が成功しました。");
   }

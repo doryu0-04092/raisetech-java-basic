@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った仕組みの一覧。
 
-**この表の目的は、`GlobalExceptionHandler`（595行）を上から追わずに
+**この表の目的は、`GlobalExceptionHandler`（573行）を上から追わずに
 「この例外は何番になるか」「このステータスはどこから出ているか」を引けるようにすること。**
 
 実装は `src/main/java/com/raisetech/studentmanagement/exception/GlobalExceptionHandler.java`。
@@ -12,17 +12,17 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 123 |
-| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 189 |
-| `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 221 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 155 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 240 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 263 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 284 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 310 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 355 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 347 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 361 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 110 |
+| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 177 |
+| `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 213 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 143 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件・コース更新時の生存確認） | 232 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudentCourse`（更新0件） | 254 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 276 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 302 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 347 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 339 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 353 |
 
 > **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
 > 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
@@ -30,8 +30,9 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 > 他人のコースを書き換えられない保証は SQL の `AND student_id = #{studentId}`
 > が担っており、そちらは残っている（ADR-0020 Q8 のSQL層。404）。
 
-**ハンドラは8個。** うち3個は親クラスのメソッドの上書き（`@Override`）で、
-5個が `@ExceptionHandler` を付けた新規である（2026-12-12 に `StudentIdMismatchException` 用を削除）。
+**ハンドラは9個。** うち4個は親クラスのメソッドの上書き（`@Override`）で、
+5個が `@ExceptionHandler` を付けた新規である（2026-12-12 に `StudentIdMismatchException` 用を削除、
+2026-12-14 に `handleNoResourceFoundException` を追加）。
 
 ## ログレベルの決め方
 

@@ -60,16 +60,17 @@ classDiagram
     class StudentController {
         +getStudentList() List~StudentDetail~
         +getStudent(id) StudentDetail
-        +registerStudent(StudentDetail) ResponseEntity
-        +updateStudent(StudentDetail) ResponseEntity
+        +registerStudent(StudentDetailCreateRequest) ResponseEntity
+        +updateStudent(id, StudentUpdateRequest) ResponseEntity
+        +updateStudentCourse(id, courseId, StudentCourseUpdateRequest) ResponseEntity
     }
 
     class StudentService {
         +searchStudentList() List~StudentDetail~
         +searchStudent(id) StudentDetail
         +registerStudent(StudentDetail) StudentDetail
-        +updateStudent(StudentDetail) void
-        -verifyCoursesBelongTo(courses, studentId)
+        +updateStudent(Student) void
+        +updateStudentCourse(StudentCourse) void
         -verifyEmailIsNotTaken(email, excludeId)
     }
 

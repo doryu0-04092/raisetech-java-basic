@@ -8,10 +8,12 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import com.jayway.jsonpath.JsonPath;
 import ch.qos.logback.core.read.ListAppender;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
@@ -89,23 +91,22 @@ class StudentControllerTest {
       }
       """;
 
+  // ADR-0022 でボディが平坦になった。受講生IDはURLのパスで渡す。
   private static final String UPDATE_JSON = """
       {
-        "student": {
-          "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
-          "name": "山田太郎",
-          "kanaName": "ヤマダタロウ",
-          "email": "yamada@example.com",
-          "nickname": "タロウ",
-          "area": "東京",
-          "age": 25,
-          "gender": "男性",
-          "remark": ""
-        },
-        "studentCourses": [
-          { "id": "7f8a9b0c-1d2e-4f30-8a1b-000000000001", "courseName": "Javaコース" }
-        ]
+        "name": "山田太郎",
+        "kanaName": "ヤマダタロウ",
+        "email": "yamada@example.com",
+        "nickname": "タロウ",
+        "area": "東京",
+        "age": 25,
+        "gender": "男性",
+        "remark": ""
       }
+      """;
+
+  private static final String COURSE_UPDATE_JSON = """
+      { "courseName": "Javaコース" }
       """;
 
   @Autowired
@@ -134,29 +135,36 @@ class StudentControllerTest {
   private StudentService service;
 
   private MockHttpServletResponse performUpdate() throws Exception {
-    return mockMvc.perform(post("/updateStudent")
+    return mockMvc.perform(patch("/students/" + VALID_ID)
             .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON))
+        .andReturn().getResponse();
+  }
+
+  private MockHttpServletResponse performCourseUpdate() throws Exception {
+    return mockMvc.perform(patch("/students/" + VALID_ID + "/courses/" + COURSE_ID)
+            .contentType(MediaType.APPLICATION_JSON).content(COURSE_UPDATE_JSON))
         .andReturn().getResponse();
   }
 
   // ===== C. 情報漏れ（Issue #2 の主目的）=====
   // 漏れても例外は出ず、ログにも残らない。コメントの警告を置き換える。
-
+  // ADR-0022 でIDがURLのパスに移ったため、instance にはIDがそのまま入る。
+  // クライアント自身が送った値であり、レスポンスで新しい情報は増えない。
+  // 守るべきなのは文言の方で、detail にIDを足すと「存在しないID」と
+  // 「他人のID」を文言から見分けられるようになる（ADR-0015）。
   @Test
-  void 存在しないコースの404に受講生IDとコースIDを含めないこと() throws Exception {
+  void 存在しないコースの404の文言に受講生IDとコースIDを含めないこと() throws Exception {
     doThrow(new StudentCourseNotFoundException(COURSE_ID, VALID_ID))
-        .when(service).updateStudent(any());
+        .when(service).updateStudentCourse(any());
 
-    MockHttpServletResponse response = performUpdate();
-    String body = response.getContentAsString();
+    MockHttpServletResponse response = performCourseUpdate();
+    String detail = JsonPath.read(response.getContentAsString(), "$.detail");
 
     assertThat(response.getStatus()).isEqualTo(404);
-    // 含めると「存在しないID」と「他人のID」をクライアント側で見分けられる。
-    // 認証が無いため、UUIDの推測困難性が認可の代わりをしている（ADR-0015）。
     // どちらが漏れているかを1回で知るため assertAll で束ねる。
     assertAll(
-        () -> assertThat(body).doesNotContain(COURSE_ID),
-        () -> assertThat(body).doesNotContain(VALID_ID));
+        () -> assertThat(detail).doesNotContain(COURSE_ID),
+        () -> assertThat(detail).doesNotContain(VALID_ID));
   }
 
   @Test
@@ -185,7 +193,8 @@ class StudentControllerTest {
     // 何が漏れているかを全部知りたいので assertAll で束ねる。
     assertAll(
         () -> assertThat(body).doesNotContain("SELECT"),
-        () -> assertThat(body).doesNotContain("students"),
+        // テーブル名の漏れを見る。URLのパスに /students が入るため "students" 単体では見られない
+        () -> assertThat(body).doesNotContain("FROM students"),
         () -> assertThat(body).doesNotContain("raisetech"),
         () -> assertThat(body).doesNotContain("InvalidDataAccessResourceUsageException"),
         () -> assertThat(body).doesNotContain("doesn't exist"));
@@ -196,7 +205,7 @@ class StudentControllerTest {
     String invalidEmailJson = CREATE_JSON.replace(
         "\"yamada@example.com\"", "\"これはメールではないSECRET\"");
 
-    MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
             .contentType(MediaType.APPLICATION_JSON).content(invalidEmailJson))
         .andReturn().getResponse();
 
@@ -213,7 +222,7 @@ class StudentControllerTest {
   void 登録のリクエストボディに検証が効いていること() throws Exception {
     String blankNameJson = CREATE_JSON.replace("\"山田太郎\"", "\"\"");
 
-    MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
             .contentType(MediaType.APPLICATION_JSON).content(blankNameJson))
         .andReturn().getResponse();
 
@@ -222,11 +231,11 @@ class StudentControllerTest {
 
   @Test
   void 更新のリクエストボディに検証が効いていること() throws Exception {
-    String missingIdJson = UPDATE_JSON.replace(
-        "\"id\": \"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",", "");
+    // 名前は @NotBlank。受講生IDはボディに無くなったのでここでは崩せない（ADR-0022）。
+    String blankNameJson = UPDATE_JSON.replace("\"山田太郎\"", "\"\"");
 
-    MockHttpServletResponse response = mockMvc.perform(post("/updateStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(missingIdJson))
+    MockHttpServletResponse response = mockMvc.perform(patch("/students/" + VALID_ID)
+            .contentType(MediaType.APPLICATION_JSON).content(blankNameJson))
         .andReturn().getResponse();
 
     assertThat(response.getStatus()).isEqualTo(400);
@@ -234,7 +243,7 @@ class StudentControllerTest {
 
   @Test
   void パス変数に検証が効いていること() throws Exception {
-    MockHttpServletResponse response = mockMvc.perform(get("/student/これはUUIDではない"))
+    MockHttpServletResponse response = mockMvc.perform(get("/students/これはUUIDではない"))
         .andReturn().getResponse();
 
     // @Pattern を外すと、未検証の文字列が404の文言に入る（StudentController の警告）。
@@ -291,7 +300,7 @@ class StudentControllerTest {
   @Test
   void 存在しないURLの404が他の4xxと同じ形になること() throws Exception {
     MockHttpServletResponse response =
-        mockMvc.perform(get("/student/a/b")).andReturn().getResponse();
+        mockMvc.perform(get("/students/a/b")).andReturn().getResponse();
     String body = response.getContentAsString();
 
     assertAll(
@@ -310,7 +319,7 @@ class StudentControllerTest {
   @MethodSource("malformedBodies")
   void 壊れたJSONの400が他の4xxと同じ形になること(String description, String json)
       throws Exception {
-    MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
             .contentType(MediaType.APPLICATION_JSON).content(json))
         .andReturn().getResponse();
     String body = response.getContentAsString();
@@ -320,7 +329,7 @@ class StudentControllerTest {
         () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
         () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
         () -> assertThat(body).contains("\"timestamp\""),
-        () -> assertThat(body).contains("\"instance\":\"/registerStudent\""));
+        () -> assertThat(body).contains("\"instance\":\"/students\""));
   }
 
   // Jackson のメッセージには行番号・列番号とクライアントが送った本文の断片が入る。
@@ -329,7 +338,7 @@ class StudentControllerTest {
   @MethodSource("malformedBodies")
   void 壊れたJSONの400にJacksonの情報を含めないこと(String description, String json)
       throws Exception {
-    String body = mockMvc.perform(post("/registerStudent")
+    String body = mockMvc.perform(post("/students")
             .contentType(MediaType.APPLICATION_JSON).content(json))
         .andReturn().getResponse().getContentAsString();
 
@@ -371,8 +380,8 @@ class StudentControllerTest {
 
   static Stream<Arguments> logForgeryAttempts() {
     return Stream.of(
-        Arguments.of("改行をパス変数に混ぜる", "/student/x\n偽造した行"),
-        Arguments.of("復帰をパス変数に混ぜる", "/student/x\r偽造した行"));
+        Arguments.of("改行をパス変数に混ぜる", "/students/x\n偽造した行"),
+        Arguments.of("復帰をパス変数に混ぜる", "/students/x\r偽造した行"));
   }
 
   // 改行はパス変数だけでなくリクエストボディからも届く。
@@ -382,7 +391,7 @@ class StudentControllerTest {
   void ボディで送られた改行もログから落ちること() throws Exception {
     logs.list.clear();
 
-    mockMvc.perform(post("/registerStudent").contentType(MediaType.APPLICATION_JSON)
+    mockMvc.perform(post("/students").contentType(MediaType.APPLICATION_JSON)
         .content("""
             {"student":{"name":"ナ マエ","kanaName":"カナ ナマエ",
              "email":"a@example.com","area":"東京","age":30,
@@ -402,7 +411,7 @@ class StudentControllerTest {
     logs.list.clear();
     String longName = "あ".repeat(5000);
 
-    mockMvc.perform(post("/registerStudent").contentType(MediaType.APPLICATION_JSON)
+    mockMvc.perform(post("/students").contentType(MediaType.APPLICATION_JSON)
         .content("""
             {"student":{"name":"%s","kanaName":"カナ ナマエ",
              "email":"a@example.com","area":"東京","age":30,"gender":"男性"},
@@ -428,7 +437,7 @@ class StudentControllerTest {
         () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
         () -> assertThat(body).contains("\"status\":404"),
         () -> assertThat(body).contains("\"title\":\"Not Found\""),
-        () -> assertThat(body).contains("\"instance\":\"/updateStudent\""),
+        () -> assertThat(body).contains("\"instance\":\"/students/" + VALID_ID + "\""),
         () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
         () -> assertThat(body).contains("\"timestamp\""),
         // ヘッダーとボディが同じ値を指すこと（ADR-0030）。ずれると調査でログに辿り着けない。
@@ -450,7 +459,7 @@ class StudentControllerTest {
     when(service.searchStudentList()).thenReturn(List.of(detail));
 
     // null の項目もキーとして出るため、空のオブジェクトで数えられる。
-    mockMvc.perform(get("/studentList"))
+    mockMvc.perform(get("/students"))
         .andExpectAll(
             jsonPath("$[0].length()").value(2),
             jsonPath("$[0].student.length()").value(10),
@@ -462,17 +471,20 @@ class StudentControllerTest {
 
   static Stream<Arguments> endpoints() {
     return Stream.of(
-        Arguments.of("GET /studentList", get("/studentList")),
-        Arguments.of("GET /student/{id}", get("/student/" + VALID_ID)),
-        Arguments.of("POST /registerStudent", post("/registerStudent")
+        Arguments.of("GET /students", get("/students")),
+        Arguments.of("GET /students/{id}", get("/students/" + VALID_ID)),
+        Arguments.of("POST /students", post("/students")
             .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON)),
-        Arguments.of("POST /updateStudent", post("/updateStudent")
-            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON)));
+        Arguments.of("PATCH /students/{id}", patch("/students/" + VALID_ID)
+            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON)),
+        Arguments.of("PATCH /students/{id}/courses/{courseId}",
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID)
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_UPDATE_JSON)));
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("endpoints")
-  void エンドポイント4つが配線されていること(String description, MockHttpServletRequestBuilder request)
+  void エンドポイント5つが配線されていること(String description, MockHttpServletRequestBuilder request)
       throws Exception {
     StudentDetail emptyDetail = new StudentDetail();
     emptyDetail.setStudent(new Student());
@@ -488,7 +500,7 @@ class StudentControllerTest {
   void 一覧検索がJSONで返ること() throws Exception {
     when(service.searchStudentList()).thenReturn(List.of());
 
-    MockHttpServletResponse response = mockMvc.perform(get("/studentList"))
+    MockHttpServletResponse response = mockMvc.perform(get("/students"))
         .andReturn().getResponse();
 
     assertThat(response.getContentType()).startsWith("application/json");

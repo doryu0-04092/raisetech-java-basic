@@ -1,4 +1,12 @@
 <!DOCTYPE html>
+<!--/*
+  このテンプレートはどこからも呼ばれていません（ADR-0007 段階1）。
+  StudentController は JSON だけを返し、ビューを返すメソッドがありません。
+  th:field / th:each が何を出力していたかを残すための参照用です。
+
+  URLは ADR-0022 で /students 系に変わりましたが、ここは直していません。
+  直すと「動く画面」に見えてしまうためです。画面は ADR-0007 段階2 で作り直します。
+*/-->
 <!--/* xmlns:th の宣言が無いと th: 属性が無視される。必須。 */-->
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
