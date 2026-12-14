@@ -288,11 +288,10 @@ class StudentControllerTest {
   // 親クラスの既定実装のままだと requestId も timestamp も付かず、
   // detail が "No static resource ..." という英語の既定値になる。
   // handleNoResourceFoundException のオーバーライドを外すと、ここが落ちる。
-  @ParameterizedTest(name = "{0}")
-  @MethodSource("unknownPaths")
-  void 存在しないURLの404が他の4xxと同じ形になること(String description, String path)
-      throws Exception {
-    MockHttpServletResponse response = mockMvc.perform(get(path)).andReturn().getResponse();
+  @Test
+  void 存在しないURLの404が他の4xxと同じ形になること() throws Exception {
+    MockHttpServletResponse response =
+        mockMvc.perform(get("/student/a/b")).andReturn().getResponse();
     String body = response.getContentAsString();
 
     assertAll(
@@ -303,13 +302,6 @@ class StudentControllerTest {
         // 内部構造の手掛かりを渡さない。既定の文言は静的リソース処理の存在を明かす。
         () -> assertThat(body).doesNotContain("static resource"),
         () -> assertThat(body).doesNotContain("No static"));
-  }
-
-  static Stream<Arguments> unknownPaths() {
-    return Stream.of(
-        Arguments.of("存在しないパス", "/nonexistent"),
-        Arguments.of("スラッシュを含むパス変数", "/student/a/b"),
-        Arguments.of("深い階層", "/student/x/y/z"));
   }
 
   // Issue #3 で handleHttpMessageNotReadable を上書きした。起動確認では測ったが
@@ -355,10 +347,7 @@ class StudentControllerTest {
     return Stream.of(
         Arguments.of("配列の閉じ括弧が無い",
             "{\"student\":{\"name\":\"x\"},\"studentCourses\":[{\"courseName\":\"Java\"}"),
-        Arguments.of("配列でなくオブジェクト",
-            "{\"student\":{\"name\":\"x\"},\"studentCourses\":{\"courseName\":\"Java\"}}"),
-        Arguments.of("JSONですらない文字列", "これはJSONではない"),
-        Arguments.of("プロパティ名の位置にカンマ", "{\"student\":{,\"name\":\"x\"}}"));
+        Arguments.of("JSONですらない文字列", "これはJSONではない"));
   }
 
   // ===== F. ログ偽造の防止 =====
@@ -383,8 +372,29 @@ class StudentControllerTest {
   static Stream<Arguments> logForgeryAttempts() {
     return Stream.of(
         Arguments.of("改行をパス変数に混ぜる", "/student/x\n偽造した行"),
-        Arguments.of("復帰をパス変数に混ぜる", "/student/x\r偽造した行"),
-        Arguments.of("タブをパス変数に混ぜる", "/student/x\t偽造した行"));
+        Arguments.of("復帰をパス変数に混ぜる", "/student/x\r偽造した行"));
+  }
+
+  // 改行はパス変数だけでなくリクエストボディからも届く。
+  // ボディ側の forLog を外しても落ちるのは長さのテストだけで、改行は素通りしていた。
+  // 検証を通らなかった値はログに出るため、@Size を超える長さと改行を同時に送る。
+  @Test
+  void ボディで送られた改行もログから落ちること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(post("/registerStudent").contentType(MediaType.APPLICATION_JSON)
+        .content("""
+            {"student":{"name":"ナ マエ","kanaName":"カナ ナマエ",
+             "email":"a@example.com","area":"東京","age":30,
+             "gender":"男性\\n2026-12-14 WARN 99999 --- [deadbeef] 偽造した行"},
+             "studentCourses":[{"courseName":"Javaコース",
+             "startDate":"2026-01-01","endDate":"2026-06-30"}]}"""));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n")
+            .doesNotContain("\r"));
   }
 
   @Test

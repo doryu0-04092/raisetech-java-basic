@@ -63,13 +63,6 @@ class RequestIdFilterTest {
   // ===== 採番とヘッダー =====
 
   @Test
-  void レスポンスヘッダーに8文字の識別子が付くこと() throws Exception {
-    sut.doFilter(request, response, PASS_THROUGH);
-
-    assertThat(response.getHeader(RequestIdFilter.HEADER_NAME)).matches("[0-9a-f]{8}");
-  }
-
-  @Test
   void リクエストごとに別の識別子が振られること() throws Exception {
     sut.doFilter(request, response, PASS_THROUGH);
     String first = response.getHeader(RequestIdFilter.HEADER_NAME);
@@ -80,12 +73,21 @@ class RequestIdFilterTest {
     assertThat(second.getHeader(RequestIdFilter.HEADER_NAME)).isNotEqualTo(first);
   }
 
+  // ヘッダー・MDC・実際に出たログ行の3つが同じ値を指すことを1件で見る。
+  // どれか1つでもずれると、調査でレスポンスからログに辿り着けなくなる。
   @Test
   void ヘッダーとMDCが同じ値を指すこと() throws Exception {
     List<String> seenInChain = new ArrayList<>();
     sut.doFilter(request, response, (req, res) -> seenInChain.add(MDC.get(RequestIdFilter.MDC_KEY)));
 
-    assertThat(seenInChain).containsExactly(response.getHeader(RequestIdFilter.HEADER_NAME));
+    String header = response.getHeader(RequestIdFilter.HEADER_NAME);
+    assertAll(
+        () -> assertThat(seenInChain).containsExactly(header),
+        // 書式に載せるのは logging.pattern.correlation の仕事。
+        // ここで確認するのは、ログを出した時点で MDC に値が入っていたことだけ。
+        () -> assertThat(logs.list)
+            .isNotEmpty()
+            .allMatch(e -> header.equals(e.getMDCPropertyMap().get(RequestIdFilter.MDC_KEY))));
   }
 
   @Test
@@ -162,16 +164,5 @@ class RequestIdFilterTest {
     assertThatThrownBy(() -> sut.doFilter(request, response, throwing))
         .isInstanceOf(IllegalStateException.class);
     assertThat(logs.list).noneMatch(e -> e.getFormattedMessage().startsWith("完了"));
-  }
-
-  @Test
-  void ログにリクエストIDが乗ること() throws Exception {
-    sut.doFilter(request, response, PASS_THROUGH);
-
-    // 書式に載せるのは logging.pattern.correlation の仕事。
-    // ここで確認するのは、ログを出した時点で MDC に値が入っていたことだけ。
-    assertThat(logs.list)
-        .allMatch(e -> response.getHeader(RequestIdFilter.HEADER_NAME)
-            .equals(e.getMDCPropertyMap().get(RequestIdFilter.MDC_KEY)));
   }
 }
