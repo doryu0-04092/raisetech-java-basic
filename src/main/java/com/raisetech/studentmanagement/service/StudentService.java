@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.service;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
@@ -33,16 +34,33 @@ public class StudentService {
   }
 
   /**
-   * 受講生詳細の一覧検索です。
+   * 条件を指定して受講生詳細を検索します（ADR-0033）。
    *
-   * <p>検索条件は受け取りません。「削除済みを除く」の判定はSQL側にあり、
-   * ここには分岐がありません（ADR-0020 Q3）。
+   * <p>条件を一つも指定しなければ、生きている受講生を全件返します。
+   * 「削除済みを除く」の判定はSQL側にあり、ここには分岐がありません（ADR-0020 Q3）。
    *
-   * @return 受講生詳細一覧（削除済みを除く）
+   * <p><b>コース情報は、一致した受講生の分だけを引きます。</b>
+   * 全件引いてから突き合わせると、絞り込んだ意味が無くなります。
+   * 0件のときに引かないのは、{@code IN ()} というSQLになり構文エラーで落ちるためです。
+   *
+   * <p>コース名で絞った場合も、その受講生のコースは全部返します。
+   * 条件に一致したコースだけに絞ると、同じ受講生が条件によって
+   * 別の中身で返ることになります（ADR-0033）。
+   *
+   * @param criteria 検索条件。全項目 null なら削除済みを除く全件
+   * @return 条件に一致した受講生詳細
    */
-  public List<StudentDetail> searchStudentList() {
-    List<Student> students = repository.searchStudentList();
-    List<StudentCourse> studentCourses = repository.searchStudentCourseList();
+  public List<StudentDetail> searchStudentList(StudentSearchCriteria criteria) {
+    List<Student> students = repository.searchStudents(criteria);
+
+    if (students.isEmpty()) {
+      return List.of();
+    }
+
+    List<String> studentIds = students.stream().map(Student::getId).toList();
+    List<StudentCourse> studentCourses =
+        repository.searchStudentCoursesByStudentIds(studentIds);
+
     return converter.convertStudentDetails(students, studentCourses);
   }
 

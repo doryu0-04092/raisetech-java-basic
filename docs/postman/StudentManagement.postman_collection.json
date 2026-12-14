@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "b2c7e41a-9d55-4e18-9c33-5a1f0e7d2a11",
-    "name": "受講生管理システム (リソースベースURL)",
-    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n\n【コードとの対応】\n  GET   /students                           → StudentController#getStudentList\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent\n  PATCH /students/{id}                      → StudentController#updateStudent\n  PATCH /students/{id}/courses/{courseId}   → StudentController#updateStudentCourse\n\nこのファイルは自動生成ではなく、コードから手で同期している。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
+    "name": "受講生管理システム (検索対応)",
+    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n\n【コードとの対応】\n  GET   /students[?条件]                     → StudentController#getStudentList（ADR-0033）\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent\n  PATCH /students/{id}                      → StudentController#updateStudent\n  PATCH /students/{id}/courses/{courseId}   → StudentController#updateStudentCourse\n\nこのファイルは自動生成ではなく、コードから手で同期している。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -21,35 +21,217 @@
   ],
   "item": [
     {
-      "name": "01 受講生一覧検索 (GET /students)",
+      "name": "01 受講生検索 (GET /students) 条件なし=全件",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/students",
-          "host": ["{{baseUrl}}"],
-          "path": ["students"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ]
         },
-        "description": "期待: 200\n\n削除済み（is_deleted = true）を除いた全件が返る（ADR-0020 Q3）。\n検索条件は受け取らない。条件付き検索は ADR-0033 で追加する。"
+        "description": "期待: 200\n\n削除済み（is_deleted = true）を除いた全件が返る（ADR-0020 Q3）。\n条件を一つも指定しなければ全件になる（ADR-0033）。\n並び順は name, id で固定。"
       },
       "response": []
     },
     {
-      "name": "02 受講生単一検索 (GET /students/{id})",
+      "name": "02 検索 名前の部分一致 (GET /students?name=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?name=鈴木",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "name",
+              "value": "鈴木"
+            }
+          ]
+        },
+        "description": "期待: 200\n\n名前・フリガナ・ニックネーム・メールアドレス・地域・備考・コース名は部分一致。\n「鈴」だけでもヒットする。\n\n性別・ID・受講生ID・削除フラグは完全一致。「男」では男性はヒットしない。"
+      }
+    },
+    {
+      "name": "03 検索 年齢の範囲 (GET /students?ageFrom=&ageTo=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?ageFrom=20&ageTo=29",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "ageFrom",
+              "value": "20"
+            },
+            {
+              "key": "ageTo",
+              "value": "29"
+            }
+          ]
+        },
+        "description": "期待: 200\n\n両端を含む。片方だけの指定も可能（ageFrom だけならその歳以上）。\n\nageFrom > ageTo は 400「年齢の下限が上限を超えています」。\n0件を返すと「該当者がいない」のか「条件が逆」なのか区別がつかないため。"
+      }
+    },
+    {
+      "name": "04 検索 コース名で絞る (GET /students?courseName=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?courseName=Java",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "courseName",
+              "value": "Java"
+            }
+          ]
+        },
+        "description": "期待: 200\n\nヒットした受講生のコースは全部返る。条件に一致したコースだけには絞らない。\nJavaコースで検索しても、その受講生が持つ AWSコースも返る（ADR-0033）。\n\n1受講生が複数コースを持つため、SQL側に DISTINCT が要る。\n外すと同じ受講生が複数回返る。"
+      }
+    },
+    {
+      "name": "05 検索 複数条件はAND (GET /students?area=&gender=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?area=大阪&gender=女性",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "area",
+              "value": "大阪"
+            },
+            {
+              "key": "gender",
+              "value": "女性"
+            }
+          ]
+        },
+        "description": "期待: 200\n\n複数指定した条件は AND で結合される。\nOR なら大阪の男性や他県の女性も返る。"
+      }
+    },
+    {
+      "name": "06 検索 削除済みだけを見る (GET /students?isDeleted=true)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?isDeleted=true",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "isDeleted",
+              "value": "true"
+            }
+          ]
+        },
+        "description": "期待: 200\n\nisDeleted を指定しなければ生きている受講生だけが返る（ADR-0020 Q3）。\n指定したときだけその値で絞るため、true で削除済みだけを見られる。"
+      }
+    },
+    {
+      "name": "07 検索 空文字は指定なし扱い (GET /students?name=&area=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?name=&area=大阪",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "name",
+              "value": ""
+            },
+            {
+              "key": "area",
+              "value": "大阪"
+            }
+          ]
+        },
+        "description": "期待: 200。area だけで絞られる\n\n画面の検索フォームは入力しなかった欄も空文字で送る。\n値として扱うと LIKE '%%' が条件に並ぶため、サーバー側で null に直している（ADR-0033）。"
+      }
+    },
+    {
+      "name": "08 検索 型変換エラー (GET /students?ageFrom=abc) → 400",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?ageFrom=abc",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "ageFrom",
+              "value": "abc"
+            }
+          ]
+        },
+        "description": "期待: 400「検索条件の値の形式が正しくありません。」\n\n親クラスの既定では、クライアントが送った生の値が detail にそのまま出ていた。\n\n  \"Failed to convert property value of type 'java.lang.String' to required\n   type 'java.lang.Integer' for property 'ageFrom'; For input string: \"abc\"\"\n\n検証を通っていない値をレスポンスに入れない方針（ADR-0020 Q1）に反するため、\nfirstMessage で固定の文言に差し替えている。項目名も返さない。"
+      }
+    },
+    {
+      "name": "09 受講生単一検索 (GET /students/{id})",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/students/{{studentId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "{{studentId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}"
+          ]
         },
         "description": "期待: 200\n\nレスポンスヘッダーの X-Request-Id と、エラー時のボディの requestId が\n同じ値を指す（ADR-0030）。正常系ではボディにIDは入らない。"
       },
       "response": []
     },
     {
-      "name": "03 受講生登録 (POST /students)",
+      "name": "10 受講生登録 (POST /students)",
       "request": {
         "method": "POST",
         "header": [
@@ -60,8 +242,12 @@
         ],
         "url": {
           "raw": "{{baseUrl}}/students",
-          "host": ["{{baseUrl}}"],
-          "path": ["students"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -77,7 +263,7 @@
       "response": []
     },
     {
-      "name": "04 受講生更新 (PATCH /students/{id})",
+      "name": "11 受講生更新 (PATCH /students/{id})",
       "request": {
         "method": "PATCH",
         "header": [
@@ -88,8 +274,13 @@
         ],
         "url": {
           "raw": "{{baseUrl}}/students/{{studentId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "{{studentId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -105,7 +296,7 @@
       "response": []
     },
     {
-      "name": "05 コース更新 (PATCH /students/{id}/courses/{courseId})",
+      "name": "12 コース更新 (PATCH /students/{id}/courses/{courseId})",
       "request": {
         "method": "PATCH",
         "header": [
@@ -116,8 +307,15 @@
         ],
         "url": {
           "raw": "{{baseUrl}}/students/{{studentId}}/courses/{{courseId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "{{studentId}}", "courses", "{{courseId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}",
+            "courses",
+            "{{courseId}}"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -133,63 +331,81 @@
       "response": []
     },
     {
-      "name": "06 存在しないIDで単一検索 → 404",
+      "name": "13 存在しないIDで単一検索 → 404",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/students/00000000-0000-4000-8000-000000000000",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "00000000-0000-4000-8000-000000000000"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "00000000-0000-4000-8000-000000000000"
+          ]
         },
         "description": "期待: 404 application/problem+json\n\n{\n  \"detail\": \"指定されたIDの受講生が見つかりません。\",\n  \"instance\": \"/students/00000000-...\",\n  \"status\": 404, \"title\": \"Not Found\",\n  \"requestId\": \"...\", \"timestamp\": \"...\"\n}\n\n文言にIDは含まない。instance に同じ値が入るため重複する（ADR-0022）。\n削除済みのIDも同じ404になる（ADR-0020 Q4・Q19）。"
       },
       "response": []
     },
     {
-      "name": "07 UUID形式でないIDで単一検索 → 400",
+      "name": "14 UUID形式でないIDで単一検索 → 400",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/students/no-such-id",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "no-such-id"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "no-such-id"
+          ]
         },
         "description": "期待: 400「IDの形式が正しくありません」\n\n404と分けるのはクライアントのバグ検出のため。undefined を渡した場合に\n「データが無い」と誤解させない（ADR-0020 Q1）。"
       },
       "response": []
     },
     {
-      "name": "08 存在しないURL → 404",
+      "name": "15 存在しないURL → 404",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/nonexistent",
-          "host": ["{{baseUrl}}"],
-          "path": ["nonexistent"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "nonexistent"
+          ]
         },
         "description": "期待: 404 application/problem+json「指定されたURLは存在しません。」\n\n他の4xxと同じ形（requestId と timestamp を含む）になることの確認。\nIssue #5 で対応した。"
       },
       "response": []
     },
     {
-      "name": "09 旧URL (GET /studentList) → 404",
+      "name": "16 旧URL (GET /studentList) → 404",
       "request": {
         "method": "GET",
         "header": [],
         "url": {
           "raw": "{{baseUrl}}/studentList",
-          "host": ["{{baseUrl}}"],
-          "path": ["studentList"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "studentList"
+          ]
         },
         "description": "期待: 404\n\n旧URLは残していない（ADR-0022）。外部クライアントが存在しないため\n後方互換性を保つ理由がない。\n\nパスごと消えているので405ではなく404になる。\n/registerStudent・/updateStudent も同じく404。"
       },
       "response": []
     },
     {
-      "name": "10 壊れたJSONで登録 → 400",
+      "name": "17 壊れたJSONで登録 → 400",
       "request": {
         "method": "POST",
         "header": [
@@ -200,8 +416,12 @@
         ],
         "url": {
           "raw": "{{baseUrl}}/students",
-          "host": ["{{baseUrl}}"],
-          "path": ["students"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ]
         },
         "body": {
           "mode": "raw",
@@ -217,7 +437,7 @@
       "response": []
     },
     {
-      "name": "11 更新をフォーム形式で送る → 415",
+      "name": "18 更新をフォーム形式で送る → 415",
       "request": {
         "method": "PATCH",
         "header": [
@@ -228,8 +448,13 @@
         ],
         "url": {
           "raw": "{{baseUrl}}/students/{{studentId}}",
-          "host": ["{{baseUrl}}"],
-          "path": ["students", "{{studentId}}"]
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}"
+          ]
         },
         "body": {
           "mode": "urlencoded",

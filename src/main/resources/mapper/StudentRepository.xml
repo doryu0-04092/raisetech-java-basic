@@ -7,11 +7,78 @@
      各タグの id はそのインターフェースのメソッド名と一致させる。 -->
 <mapper namespace="com.raisetech.studentmanagement.repository.StudentRepository">
 
-  <!-- 受講生の一覧取得。「全件」ではなく、削除済みを除外する（ADR-0020 Q3）。
-       除外し忘れても例外は出ないため、件数でしか検証できない。
-       テストデータは10件のうち2件が削除済みなので、ここは8件を返す。 -->
-  <select id="searchStudentList" resultType="com.raisetech.studentmanagement.model.Student">
-    SELECT * FROM students WHERE is_deleted = false
+
+  <!-- 条件を指定した受講生の検索（ADR-0033）。
+
+       ■ null は「その条件で絞らない」
+
+       <if> が無い項目はそもそも WHERE 句に現れない。
+       空文字が来ると LIKE '%%' になり全件の条件が並ぶため、
+       呼び出し側（StudentSearchCondition#toCriteria）が null に直している。
+
+       ■ 削除済みの扱い
+
+       isDeleted を指定しなければ is_deleted = false で絞る（ADR-0020 Q3）。
+       指定したときだけその値を使う。isDeleted=true で削除済みだけを見られる。
+
+       ■ DISTINCT が要る理由
+
+       コース側の条件で JOIN すると、1受講生が複数コースを持つため
+       同じ受講生が複数行返る。外すと重複した StudentDetail が組み上がる。
+       s.* は students の全列なので、DISTINCT は受講生単位で効く。
+
+       ■ LIKE の値は #{} でバインドする
+
+       ${} にすると SQL インジェクションになる。CONCAT で % を足すのは、
+       '%' || #{} のような連結がMySQLでは既定で動かないため。
+       値に % や _ が含まれるとワイルドカードとして効くが、
+       件数が13件で漏れる情報が増えないため現時点ではエスケープしない。 -->
+  <select id="searchStudents" resultType="com.raisetech.studentmanagement.model.Student">
+    SELECT DISTINCT s.*
+    FROM students s
+    <if test="courseConditionPresent">
+      JOIN students_courses sc ON sc.student_id = s.id
+    </if>
+    <where>
+      <choose>
+        <when test="isDeleted != null">
+          s.is_deleted = #{isDeleted}
+        </when>
+        <otherwise>
+          s.is_deleted = false
+        </otherwise>
+      </choose>
+      <if test="id != null">AND s.id = #{id}</if>
+      <if test="name != null">AND s.name LIKE CONCAT('%', #{name}, '%')</if>
+      <if test="kanaName != null">AND s.kana_name LIKE CONCAT('%', #{kanaName}, '%')</if>
+      <if test="nickname != null">AND s.nickname LIKE CONCAT('%', #{nickname}, '%')</if>
+      <if test="email != null">AND s.email LIKE CONCAT('%', #{email}, '%')</if>
+      <if test="area != null">AND s.area LIKE CONCAT('%', #{area}, '%')</if>
+      <if test="ageFrom != null">AND s.age &gt;= #{ageFrom}</if>
+      <if test="ageTo != null">AND s.age &lt;= #{ageTo}</if>
+      <if test="gender != null">AND s.gender = #{gender}</if>
+      <if test="remark != null">AND s.remark LIKE CONCAT('%', #{remark}, '%')</if>
+      <if test="courseName != null">AND sc.course_name LIKE CONCAT('%', #{courseName}, '%')</if>
+      <if test="studentId != null">AND sc.student_id = #{studentId}</if>
+    </where>
+    ORDER BY s.name, s.id
+  </select>
+
+  <!-- 検索結果に含まれる受講生のコース情報だけを引く。
+
+       空のリストを渡すと IN () になり構文エラーで落ちる。
+       呼び出し側が0件のときに呼ばないようにしている（StudentService）。
+
+       削除済みの受講生のコースも返る。除外は students 側で済んでおり、
+       ここに渡る受講生IDは既に絞り込み後のものだから。 -->
+  <select id="searchStudentCoursesByStudentIds"
+          resultType="com.raisetech.studentmanagement.model.StudentCourse">
+    SELECT * FROM students_courses
+    WHERE student_id IN
+    <foreach item="studentId" collection="studentIds" open="(" separator="," close=")">
+      #{studentId}
+    </foreach>
+    ORDER BY student_id, id
   </select>
 
   <!-- 同じメールアドレスを持つ、生きている受講生の件数。
@@ -59,16 +126,6 @@
     <if test="excludeId != null">
       AND id != #{excludeId}
     </if>
-  </select>
-
-  <!-- 受講生のコース情報の全件検索。こちらは条件を付けていない。
-       削除済みの受講生のコースもここには含まれるが、受講生詳細を組み立てる際に
-       受講生IDで絞られるためレスポンスには出ない（StudentDetailConverter）。
-       絞り込みをここにも書くと、削除済みを除外する業務ルールが2箇所に散る。
-       取得してから捨てる分の無駄は、この2クエリをJOINに統合するときに解消する。 -->
-  <select id="searchStudentCourseList"
-          resultType="com.raisetech.studentmanagement.model.StudentCourse">
-    SELECT * FROM students_courses
   </select>
 
   <!-- 受講生の登録。is_deleted は登録時は必ず false なので直接書いている -->

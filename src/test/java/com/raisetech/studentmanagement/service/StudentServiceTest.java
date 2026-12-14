@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
@@ -78,26 +79,29 @@ class StudentServiceTest {
   }
 
   // ------------------------------------------------------------------
-  // searchStudentList（全件検索）
+  // searchStudentList（条件検索。条件無しなら全件）
   // ------------------------------------------------------------------
 
   @Test
-  void 受講生詳細の一覧検索_リポジトリとコンバーターが適切に呼び出せていること() {
+  void 受講生詳細の検索_リポジトリとコンバーターが適切に呼び出せていること() {
     // 事前準備：目印を付けたインスタンスを仕込む
-    List<Student> studentList = new ArrayList<>();
+    StudentSearchCriteria criteria = new StudentSearchCriteria();
+    Student student = new Student();
+    student.setId("id-1");
+    List<Student> studentList = List.of(student);
     List<StudentCourse> studentCourseList = new ArrayList<>();
     List<StudentDetail> expected = new ArrayList<>();
 
-    when(repository.searchStudentList()).thenReturn(studentList);
-    when(repository.searchStudentCourseList()).thenReturn(studentCourseList);
+    when(repository.searchStudents(criteria)).thenReturn(studentList);
+    when(repository.searchStudentCoursesByStudentIds(List.of("id-1")))
+        .thenReturn(studentCourseList);
     when(converter.convertStudentDetails(studentList, studentCourseList)).thenReturn(expected);
 
     // 実行
-    List<StudentDetail> actual = sut.searchStudentList();
+    List<StudentDetail> actual = sut.searchStudentList(criteria);
 
     // 検証：入口から中への配線
-    verify(repository, times(1)).searchStudentList();
-    verify(repository, times(1)).searchStudentCourseList();
+    verify(repository, times(1)).searchStudents(criteria);
     verify(converter, times(1)).convertStudentDetails(studentList, studentCourseList);
 
     // 検証：中から出口への配線。コンバーターの戻り値を「そのまま」返したか。
@@ -106,8 +110,42 @@ class StudentServiceTest {
     assertThat(actual).isSameAs(expected);
   }
 
+  // コース情報は一致した受講生の分だけを引く。全件引くとフィルタした意味が無くなる。
+  @Test
+  void 受講生詳細の検索_一致した受講生のIDだけでコースを引くこと() {
+    StudentSearchCriteria criteria = new StudentSearchCriteria();
+    Student first = new Student();
+    first.setId("id-1");
+    Student second = new Student();
+    second.setId("id-2");
+
+    when(repository.searchStudents(criteria)).thenReturn(List.of(first, second));
+    when(repository.searchStudentCoursesByStudentIds(any())).thenReturn(List.of());
+
+    sut.searchStudentList(criteria);
+
+    verify(repository, times(1)).searchStudentCoursesByStudentIds(List.of("id-1", "id-2"));
+    // 全件を引くメソッドは使わないこと
+    // 全件を引くSQLは ADR-0033 で削除した。復活させないこと
+  }
+
+  // 空のリストで IN () というSQLになり、構文エラーで落ちる。
+  // 0件のときにコースを引かないことが、落ちない唯一の根拠である。
+  @Test
+  void 受講生詳細の検索_0件ならコースを引かずに空のリストを返すこと() {
+    StudentSearchCriteria criteria = new StudentSearchCriteria();
+
+    when(repository.searchStudents(criteria)).thenReturn(List.of());
+
+    List<StudentDetail> actual = sut.searchStudentList(criteria);
+
+    assertThat(actual).isEmpty();
+    verify(repository, never()).searchStudentCoursesByStudentIds(any());
+    verify(converter, never()).convertStudentDetails(any(), any());
+  }
+
   // ------------------------------------------------------------------
-  // searchStudent（1件検索）
+  // searchStudent（1件取得）
   // ------------------------------------------------------------------
 
   @Test

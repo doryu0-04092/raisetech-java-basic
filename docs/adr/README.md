@@ -1,4 +1,5 @@
-# ADR（Architecture Decision Record）
+| 2026-12-14 |
+| [0033]# ADR（Architecture Decision Record）
 
 このディレクトリは、このプロジェクトで下した設計判断とその理由を記録する。
 
@@ -62,6 +63,7 @@
 | [0029](0029-validate-request-only-checks-before-state-checks.md) | リクエスト単体で判断できる検証（400）を、DBの状態が必要な検証（409）より先に行う | 承認 | 2026-12-10 |
 | [0030](0030-request-id-and-access-log.md) | リクエストIDをMDCで通し、入口・出口のアクセスログを追加する | 承認 | 2026-12-12 |
 | [0031](0031-switch-to-pull-request-workflow.md) | Git運用をPRベースに切り替える。`main` 直コミットを禁止し Issue → ブランチ → PR → squash とする | 承認 | 2026-12-14 |
-| [0032](0032-h2-for-repository-tests.md) | リポジトリ層のテストにH2を使い、スキーマを手写しで持つ。ADR-0002 のH2却下を上書きする | 承認 | 2026-12-14 |
+
+| [0033](0033-student-search-conditions.md) | 受講生の検索は `GET /students` のクエリパラメータで受け、文字列は部分一致・年齢は範囲で絞る | 承認 | 2026-12-14 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。

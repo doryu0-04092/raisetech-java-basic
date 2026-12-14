@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
+import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.time.LocalDate;
@@ -63,22 +64,9 @@ class StudentRepositoryTest {
   @Autowired
   private StudentRepository sut;
 
-  // ===== searchStudentList =====
-
   @Test
-  void 一覧が削除済みを除いた8件を返すこと() {
-    List<Student> actual = sut.searchStudentList();
-
-    // 条件を落としても例外は出ないため、件数でしか検出できない。
-    assertAll(
-        () -> assertThat(actual).hasSize(8),
-        () -> assertThat(actual).extracting(Student::getId).doesNotContain(DELETED_ID),
-        () -> assertThat(actual).extracting(Student::getIsDeleted).containsOnly(false));
-  }
-
-  @Test
-  void 一覧でスネークケースの列がキャメルケースに変換されること() {
-    Student actual = sut.searchStudentList().stream()
+  void 検索でスネークケースの列がキャメルケースに変換されること() {
+    Student actual = sut.searchStudents(emptyCriteria()).stream()
         .filter(s -> FULL_ID.equals(s.getId()))
         .findFirst().orElseThrow();
 
@@ -86,6 +74,255 @@ class StudentRepositoryTest {
     assertAll(
         () -> assertThat(actual.getKanaName()).isEqualTo("ヤマダタロウ"),
         () -> assertThat(actual.getIsDeleted()).isFalse());
+  }
+
+  // ===== searchStudents（条件検索。ADR-0033）=====
+
+  /** 条件を一つも持たない検索条件。各テストはここから1項目だけ埋める。 */
+  private StudentSearchCriteria emptyCriteria() {
+    return new StudentSearchCriteria();
+  }
+
+  private List<String> searchNames(StudentSearchCriteria criteria) {
+    return sut.searchStudents(criteria).stream().map(Student::getName).toList();
+  }
+
+  @Test
+  void 条件無しの検索が削除済みを除いた8件を名前順で返すこと() {
+    List<Student> actual = sut.searchStudents(emptyCriteria());
+
+    assertAll(
+        () -> assertThat(actual).hasSize(8),
+        () -> assertThat(actual).extracting(Student::getIsDeleted).containsOnly(false),
+        // ORDER BY を落としても件数は変わらないため、順序を直接見る
+        () -> assertThat(actual).extracting(Student::getName).containsExactly(
+            "中村彩", "伊藤良子", "佐藤次郎", "山田太郎",
+            "渡辺翔", "田中美咲", "鈴木花子", "高橋健"));
+  }
+
+  @Test
+  void 名前が部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setName("田");
+
+    // 完全一致にすると0件になる
+    assertThat(searchNames(criteria)).containsExactlyInAnyOrder("山田太郎", "田中美咲");
+  }
+
+  @Test
+  void フリガナが部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setKanaName("タロウ");
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  @Test
+  void ニックネームが部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setNickname("ロ");
+
+    // 「タロウ」と「ジロー」が一致する。
+    // ニックネームが NULL の行（鈴木花子・伊藤良子ほか）は LIKE に一致しないため落ちる。
+    assertThat(searchNames(criteria)).containsExactlyInAnyOrder("山田太郎", "佐藤次郎");
+  }
+
+  @Test
+  void メールアドレスが部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setEmail("yamada@");
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  @Test
+  void 地域が部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setArea("東京");
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  @Test
+  void 備考が部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setRemark("最初");
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  @Test
+  void IDが完全一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setId(FULL_ID);
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  // 両端を含む。>= と > を取り違えても件数は1件しか変わらないため、境界の値で固定する。
+  @Test
+  void 年齢の範囲が両端を含むこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setAgeFrom(25);
+    criteria.setAgeTo(30);
+
+    // 25歳（山田）と30歳（佐藤）が含まれること。28歳（渡辺）も入る
+    assertThat(searchNames(criteria))
+        .containsExactlyInAnyOrder("山田太郎", "佐藤次郎", "渡辺翔");
+  }
+
+  @Test
+  void 年齢の下限だけを指定できること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setAgeFrom(35);
+
+    // 年齢が NULL の鈴木花子は落ちる
+    assertThat(searchNames(criteria)).containsExactlyInAnyOrder("高橋健", "伊藤良子");
+  }
+
+  @Test
+  void 年齢の上限だけを指定できること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setAgeTo(22);
+
+    assertThat(searchNames(criteria)).containsExactlyInAnyOrder("田中美咲", "中村彩");
+  }
+
+  @Test
+  void 性別が完全一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setGender("男性");
+
+    assertThat(searchNames(criteria))
+        .containsExactlyInAnyOrder("山田太郎", "佐藤次郎", "高橋健", "渡辺翔");
+  }
+
+  // 性別を部分一致にすると「男」で男性が引けてしまう。完全一致であることを固定する。
+  @Test
+  void 性別が部分一致にならないこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setGender("男");
+
+    assertThat(searchNames(criteria)).isEmpty();
+  }
+
+  @Test
+  void 複数の条件がANDで結合されること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setArea("大阪");
+    criteria.setGender("男性");
+
+    assertThat(searchNames(criteria)).containsExactly("佐藤次郎");
+  }
+
+  // OR になっていれば大阪の男性以外も返る。AND であることを件数で固定する。
+  @Test
+  void 複数の条件がORで結合されないこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setArea("大阪");
+    criteria.setGender("女性");
+
+    assertThat(searchNames(criteria)).isEmpty();
+  }
+
+  @Test
+  void 削除フラグを指定すると削除済みだけが返ること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setIsDeleted(true);
+
+    assertThat(searchNames(criteria)).containsExactlyInAnyOrder("小林削除", "加藤退会");
+  }
+
+  @Test
+  void 削除フラグにfalseを指定すると生きている受講生だけが返ること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setIsDeleted(false);
+
+    assertThat(sut.searchStudents(criteria)).hasSize(8);
+  }
+
+  @Test
+  void コース名が部分一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setCourseName("AWS");
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  // 1受講生が複数コースを持つため、DISTINCT が無いと同じ受講生が複数行返る。
+  // 山田太郎は Javaコースと AWSコースの2件を持つ。
+  @Test
+  void コース名で絞っても受講生が重複しないこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setCourseName("コース");
+
+    // 削除済みの小林削除（Javaコース）は is_deleted で落ちる
+    assertThat(searchNames(criteria))
+        .containsExactlyInAnyOrder("山田太郎", "鈴木花子", "佐藤次郎");
+  }
+
+  @Test
+  void コース側の受講生IDが完全一致で絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStudentId(FULL_ID);
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  // コース側の条件と削除フラグを同時に指定した場合。
+  // JOIN と is_deleted の両方が効いていることを見る。
+  @Test
+  void コース名と削除フラグを同時に指定できること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setCourseName("Java");
+    criteria.setIsDeleted(true);
+
+    assertThat(searchNames(criteria)).containsExactly("小林削除");
+  }
+
+  @Test
+  void 一致する受講生がいなければ空のリストを返すこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setName("存在しない名前");
+
+    assertThat(sut.searchStudents(criteria)).isEmpty();
+  }
+
+  // ===== searchStudentCoursesByStudentIds =====
+
+  @Test
+  void 指定した受講生のコースだけが返ること() {
+    List<StudentCourse> actual =
+        sut.searchStudentCoursesByStudentIds(List.of(FULL_ID, SPARSE_ID));
+
+    assertAll(
+        () -> assertThat(actual).hasSize(3),
+        () -> assertThat(actual).extracting(StudentCourse::getStudentId)
+            .containsOnly(FULL_ID, SPARSE_ID),
+        () -> assertThat(actual).extracting(StudentCourse::getCourseName)
+            .containsExactlyInAnyOrder("Javaコース", "AWSコース", "Javaコース"));
+  }
+
+  @Test
+  void 存在しない受講生IDを混ぜても落ちないこと() {
+    List<StudentCourse> actual =
+        sut.searchStudentCoursesByStudentIds(List.of(FULL_ID, MISSING_ID));
+
+    assertThat(actual).hasSize(2);
+  }
+
+  @Test
+  void コースを持たない受講生のIDだけを渡すと空のリストを返すこと() {
+    assertThat(sut.searchStudentCoursesByStudentIds(List.of(NO_COURSE_ID))).isEmpty();
+  }
+
+  // 除外は students 側で済んでいる。ここに渡るIDは絞り込み後のものなので、
+  // 削除済みの受講生のコースを引くことも正常な使い方になる。
+  @Test
+  void 削除済みの受講生のコースも返ること() {
+    List<StudentCourse> actual = sut.searchStudentCoursesByStudentIds(List.of(DELETED_ID));
+
+    assertThat(actual).hasSize(1);
   }
 
   // ===== searchStudent =====
@@ -170,7 +407,7 @@ class StudentRepositoryTest {
     assertAll(
         () -> assertThat(count).isEqualTo(1),
         () -> assertThat(sut.searchStudent(FULL_ID)).isNull(),
-        () -> assertThat(sut.searchStudentList()).hasSize(7));
+        () -> assertThat(sut.searchStudents(emptyCriteria())).hasSize(7));
   }
 
   @Test
@@ -274,25 +511,12 @@ class StudentRepositoryTest {
 
   @Test
   void 全員が削除済みになると一覧が空リストを返すこと() {
-    sut.searchStudentList().forEach(s -> {
+    sut.searchStudents(emptyCriteria()).forEach(s -> {
       s.setIsDeleted(true);
       sut.updateStudent(s);
     });
 
-    assertThat(sut.searchStudentList()).isEmpty();
-  }
-
-  // ===== searchStudentCourseList =====
-
-  @Test
-  void コースの全件検索に削除済み受講生の分も含まれること() {
-    // 除外ルールは students 側の1箇所に持たせている。ここに書くと2箇所に散る。
-    List<StudentCourse> actual = sut.searchStudentCourseList();
-
-    assertAll(
-        () -> assertThat(actual).hasSize(5),
-        () -> assertThat(actual).extracting(StudentCourse::getStudentId)
-            .contains(DELETED_ID));
+    assertThat(sut.searchStudents(emptyCriteria())).isEmpty();
   }
 
   // ===== registerStudent =====

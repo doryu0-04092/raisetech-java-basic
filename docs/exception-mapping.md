@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った仕組みの一覧。
 
-**この表の目的は、`GlobalExceptionHandler`（573行）を上から追わずに
+**この表の目的は、`GlobalExceptionHandler`（640行）を上から追わずに
 「この例外は何番になるか」「このステータスはどこから出ているか」を引けるようにすること。**
 
 実装は `src/main/java/com/raisetech/studentmanagement/exception/GlobalExceptionHandler.java`。
@@ -12,17 +12,18 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 110 |
-| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 177 |
-| `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 213 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 143 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件・コース更新時の生存確認） | 232 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudentCourse`（更新0件） | 254 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 276 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 302 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 347 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 339 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 353 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 112 |
+| `TypeMismatchException` | **400** | WARN | Spring（単独パラメータの型変換失敗。**現時点では到達経路なし**） | 228 |
+| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 179 |
+| `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 263 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 145 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件・コース更新時の生存確認） | 282 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudentCourse`（更新0件） | 304 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 326 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 352 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 397 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 389 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 403 |
 
 > **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
 > 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
@@ -30,9 +31,9 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 > 他人のコースを書き換えられない保証は SQL の `AND student_id = #{studentId}`
 > が担っており、そちらは残っている（ADR-0020 Q8 のSQL層。404）。
 
-**ハンドラは9個。** うち4個は親クラスのメソッドの上書き（`@Override`）で、
+**ハンドラは10個。** うち5個は親クラスのメソッドの上書き（`@Override`）で、
 5個が `@ExceptionHandler` を付けた新規である（2026-12-12 に `StudentIdMismatchException` 用を削除、
-2026-12-14 に `handleNoResourceFoundException` を追加）。
+2026-12-14 に `handleNoResourceFoundException` と `handleTypeMismatch` を追加）。
 
 ## ログレベルの決め方
 
@@ -451,6 +452,67 @@ Issue #5 は `/student/../../etc/passwd` が404になると記録していたが
 **それは MockMvc での実測値だった。** 本物の Tomcat は 400 の HTML を返し、
 アプリには届かない（2026-12-14 実測）。`X-Request-Id` も付かない。
 **MockMvc には本物の Tomcat が無いため、コネクタ層の挙動は観測できない。**
+
+## 検索条件の型変換エラー（ADR-0033）
+
+`?ageFrom=abc` のように、数値の項目に数値でない値が来た場合の扱い。
+
+### どのハンドラが受けるか
+
+**`handleTypeMismatch` ではない。** 検索条件はオブジェクトに束縛するため、
+型変換の失敗は `MethodArgumentNotValidException` の中の項目エラーになる。
+
+```
+?ageFrom=abc
+  → StudentSearchCondition への束縛で失敗
+  → BindingResult に FieldError が1件（isBindingFailure() == true）
+  → MethodArgumentNotValidException
+  → handleMethodArgumentNotValid が受ける
+```
+
+`handleTypeMismatch` に来るのは非Stringの `@RequestParam` や `@PathVariable` だが、
+**現時点ではそのようなパラメータが1つも無い**ため到達経路が無い。
+到達しないと分かっていて上書きを残しているのは、1つ足した時点で漏れるため。
+
+### 生の値がレスポンスに出ていた（2026-12-14 実測）
+
+`FieldError#getDefaultMessage()` に入っているのは Spring が組み立てた英語の文言で、
+**クライアントが送った値がそのまま埋まっている。**
+
+```
+GET /students?ageFrom=SECRET値
+
+変更前（実測）
+{"detail":"Failed to convert property value of type 'java.lang.String' to required
+           type 'java.lang.Integer' for property 'ageFrom'; For input string: \"SECRET値\"",
+ "instance":"/students","status":400,"title":"Bad Request",
+ "requestId":"aa3cefec","timestamp":"..."}
+
+変更後
+{"detail":"検索条件の値の形式が正しくありません。",
+ "instance":"/students","status":400,"title":"Bad Request",
+ "requestId":"...","timestamp":"..."}
+```
+
+`requestId` と `timestamp` は元から付いていた。漏れていたのは文言の中身だけである。
+存在しないURLの404（Issue #5）とは不足している箇所が違う。
+
+### 直し方
+
+`firstMessage(BindingResult)` で `FieldError#isBindingFailure()` を見て、
+true なら固定の文言に差し替える。
+
+```java
+.map(error -> error.isBindingFailure()
+    ? MESSAGE_TYPE_MISMATCH
+    : error.getDefaultMessage())
+```
+
+`isBindingFailure()` は「値を型に変換できなかった」違反で true になる。
+`@Size` などの制約違反では false なので、こちらの文言はそのまま使われる。
+
+**項目名も返さない。** クライアントが送ったパラメータ名であり、未知の名前が
+そのまま返る。どの項目かはログで追える。
 
 ## この表の更新ルール
 
