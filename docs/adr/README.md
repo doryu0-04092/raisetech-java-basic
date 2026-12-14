@@ -40,7 +40,7 @@
 | [0007](0007-frontend-migration-three-stages.md) | フロントエンドを3段階で移行する | 承認 | 2026-11-15 |
 | [0008](0008-handwritten-er-diagram.md) | ER図は手書きで維持し、スキーマ生成ツールを導入しない | 承認 | 2026-11-15 |
 | [0009](0009-partial-update-handling.md) | 全置換更新に部分JSONが届く問題への対応方針 | 承認 | 2026-11-15 |
-| [0010](0010-git-workflow-for-study-repo.md) | 学習用リポジトリのGit運用 | 承認 | 2026-11-15 |
+| [0010](0010-git-workflow-for-study-repo.md) | 学習用リポジトリのGit運用 | 一部置換（ADR-0031） | 2026-11-15 |
 | [0011](0011-converter-placement-and-naming.md) | コンバーターをサービスパッケージに置き、package-private にする | 承認 | 2026-11-15 |
 | [0012](0012-sql-in-mapper-xml.md) | SQLをアノテーションではなくMapper XMLに書く | 承認 | 2026-11-17 |
 | [0013](0013-request-validation-policy.md) | リクエスト検証はBean Validationで行い、必須化は項目ごとに判断する | 一部置換（ADR-0020） | 2026-11-17 |
@@ -60,7 +60,7 @@
 | [0027](0027-log-level-criteria.md) | ログレベルは「そのログを見た人が何をするか」で決める | 承認 | 2026-11-24 |
 | [0028](0028-unchecked-exceptions-for-business-rules.md) | ビジネスルール違反には非検査例外を使う。ADR-0025の順序に反する選択なので理由を記録する | 承認 | 2026-11-24 |
 | [0029](0029-validate-request-only-checks-before-state-checks.md) | リクエスト単体で判断できる検証（400）を、DBの状態が必要な検証（409）より先に行う | 承認 | 2026-12-10 |
-
 | [0030](0030-request-id-and-access-log.md) | リクエストIDをMDCで通し、入口・出口のアクセスログを追加する | **提案** | 2026-12-12 |
+| [0031](0031-switch-to-pull-request-workflow.md) | Git運用をPRベースに切り替える。`main` 直コミットを禁止し Issue → ブランチ → PR → squash とする | 承認 | 2026-12-14 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。
