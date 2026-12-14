@@ -194,6 +194,29 @@ class StudentDetailCreateRequestTest {
     assertThat(violatedPaths(request)).contains("studentCourses");
   }
 
+  // [null] は要素が1つあるため @NotEmpty を通ってしまう。
+  // 要素側の @NotNull が無いと、違反0件のまま toStudentDetail に届き、
+  // StudentCourseCreateRequest::toStudentCourse が NullPointerException で落ちる（500）。
+  @Test
+  void コース情報の要素がnullの場合は違反になること() {
+    StudentDetailCreateRequest request = validRequest();
+    List<StudentCourseCreateRequest> courses = new ArrayList<>();
+    courses.add(null);
+    request.setStudentCourses(courses);
+
+    assertThat(violatedPaths(request)).contains("studentCourses[0].<list element>");
+  }
+
+  // 正しい要素と null が混ざった場合も弾くこと。
+  // 先頭だけを見る実装になっていないかの確認。
+  @Test
+  void コース情報に正しい要素とnullが混ざる場合も違反になること() {
+    StudentDetailCreateRequest request = validRequest();
+    request.getStudentCourses().add(null);
+
+    assertThat(violatedPaths(request)).contains("studentCourses[1].<list element>");
+  }
+
   // ------------------------------------------------------------------
   // toStudentDetail（詰め替え）
   // ------------------------------------------------------------------

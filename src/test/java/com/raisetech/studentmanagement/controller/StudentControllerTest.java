@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -928,5 +929,52 @@ class StudentControllerTest {
     assertThat(logs.list).isNotEmpty()
         .allSatisfy(event -> assertThat(event.getFormattedMessage())
             .doesNotContain("\n").doesNotContain("\r"));
+  }
+
+  // ===== J. コース配列の要素が null =====
+  //
+  // [null] は要素が1つあるため @NotEmpty を通る。@Valid も null の要素には
+  // 検査する制約が無く素通りする。要素側の @NotNull が無いと、違反0件のまま
+  // toStudentDetail に届き、NullPointerException で 500 になっていた。
+
+  @Test
+  void コース配列の要素がnullなら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "student": {
+                    "name": "山田太郎",
+                    "kanaName": "ヤマダタロウ",
+                    "email": "yamada@example.com"
+                  },
+                  "studentCourses": [null]
+                }
+                """))
+        .andReturn().getResponse();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        // サービスまで到達していないこと。到達すれば500になる。
+        () -> verify(service, never()).registerStudent(any()));
+  }
+
+  @Test
+  void コース配列に正しい要素とnullが混ざる場合も400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                {
+                  "student": {
+                    "name": "山田太郎",
+                    "kanaName": "ヤマダタロウ",
+                    "email": "yamada@example.com"
+                  },
+                  "studentCourses": [{ "courseName": "Javaコース" }, null]
+                }
+                """))
+        .andReturn().getResponse();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        () -> verify(service, never()).registerStudent(any()));
   }
 }
