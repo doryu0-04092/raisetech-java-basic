@@ -2,6 +2,7 @@ package com.raisetech.studentmanagement.controller;
 
 import com.raisetech.studentmanagement.controller.request.StudentCourseUpdateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentDetailCreateRequest;
+import com.raisetech.studentmanagement.controller.request.StudentSearchCondition;
 import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.service.StudentService;
@@ -24,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>URLはリソースを指し、操作はHTTPメソッドで表します（ADR-0022）。
  *
  * <pre>
- * GET    /students                              一覧取得
+ * GET    /students                              検索（条件無しなら全件）
  * GET    /students/{id}                         1件取得
  * POST   /students                              登録
  * PATCH  /students/{id}                         受講生自身の項目を更新
@@ -45,19 +46,27 @@ public class StudentController {
   }
 
   /**
-   * 受講生詳細の一覧検索です。
+   * 受講生詳細の検索です。条件を一つも指定しなければ、生きている受講生を全件返します。
    *
-   * <p>検索条件は受け取りません。SQL側に「削除済みを除く」が入っています（ADR-0020 Q3）。
+   * <p>条件はクエリパラメータで受け取ります（ADR-0033）。専用のパスを作らないのは、
+   * 条件無しで全件を返すと決めた以上、一覧と検索が同じものになるためです。
    *
-   * @return 受講生詳細一覧（削除済みを除く）
+   * <p>空文字のパラメータは「指定無し」として無視します。画面の検索フォームは
+   * 入力しなかった欄も空文字で送るため、{@code StudentSearchCondition#toCriteria} が
+   * null に直します。
+   *
+   * <p>「削除済みを除く」の判定はSQL側にあります（ADR-0020 Q3）。
+   *
+   * @param condition 検索条件。全項目が任意
+   * @return 条件に一致した受講生詳細
    */
   @GetMapping
-  public List<StudentDetail> getStudentList() {
-    return service.searchStudentList();
+  public List<StudentDetail> getStudentList(@Valid StudentSearchCondition condition) {
+    return service.searchStudentList(condition.toCriteria());
   }
 
   /**
-   * 受講生詳細の検索です。
+   * 受講生詳細の1件取得です。
    *
    * <p>存在しないIDと削除済みのIDは、どちらも404になります（ADR-0020 Q2・Q4）。
    * UUIDの形式でないIDは400です。404と分けるのはクライアントのバグ検出のためで、

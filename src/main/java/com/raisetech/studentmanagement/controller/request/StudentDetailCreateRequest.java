@@ -11,7 +11,7 @@ import lombok.Setter;
 
 /**
  * 受講生詳細の登録リクエストです。
- * {@code POST /registerStudent} のボディ全体に対応します。
+ * {@code POST /students} のボディ全体に対応します。
  *
  * <p><b>JSONの入れ子に合わせた階層にしてください。</b>
  * {@code student} に対応するフィールドが無いと、Jackson は中身を読まずに

@@ -11,7 +11,7 @@ import lombok.Setter;
 
 /**
  * 受講生の登録リクエストです。
- * {@code POST /registerStudent} のボディの {@code student} に対応します。
+ * {@code POST /students} のボディの {@code student} に対応します。
  *
  * <p><b>{@code id} と {@code isDeleted} のフィールドを足してはいけません。</b>
  * どちらもサーバーが決めます。フィールドが無ければ、送られても値の入る場所が

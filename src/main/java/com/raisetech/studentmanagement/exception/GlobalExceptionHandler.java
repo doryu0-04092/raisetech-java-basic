@@ -33,6 +33,7 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -84,6 +85,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       "リクエストの形式が正しくありません。JSONの構文を確認してください。";
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
   private static final String MESSAGE_PATH_NOT_FOUND = "指定されたURLは存在しません。";
+  private static final String MESSAGE_TYPE_MISMATCH = "検索条件の値の形式が正しくありません。";
   private static final String MESSAGE_COURSE_NOT_FOUND =
       "指定されたコース情報が、その受講生のものとして見つかりません。";
   private static final String MESSAGE_DUPLICATE_EMAIL =
@@ -184,6 +186,56 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, requestId,
         requestPath(request));
+    return handleExceptionInternal(ex, problem, headers, status, request);
+  }
+
+  /**
+   * 単独のパラメータの型変換に失敗した場合の処理です。
+   * 非Stringの {@code @RequestParam} や {@code @PathVariable} が該当します。
+   *
+   * <p><b>現時点ではこのメソッドに到達する経路がありません。</b>
+   * 検索条件（{@code ?ageFrom=abc}）はオブジェクトに束縛するため、
+   * 型変換の失敗が {@code MethodArgumentNotValidException} の項目エラーになり、
+   * {@link #handleMethodArgumentNotValid} が受けます（実測）。
+   * パス変数はすべて String なので変換が起きません。
+   *
+   * <pre>
+   * ?ageFrom=abc       → MethodArgumentNotValidException（こちらには来ない）
+   * @RequestParam int  → TypeMismatchException（こちらに来る。現在は未使用）
+   * </pre>
+   *
+   * <p>到達しないと分かっていて残しているのは、親クラスの既定が
+   * <b>クライアントが送った生の値をそのまま文言に埋め込む</b>ためです。
+   *
+   * <pre>
+   * 既定   "Failed to convert 'ageFrom' with value: 'abc'"
+   * 本実装 "検索条件の値の形式が正しくありません。"
+   * </pre>
+   *
+   * 非Stringのパラメータを1つ足した時点で漏れるため、先に塞いでいます。
+   * 項目名も返しません。{@code ex.getPropertyName()} はクライアントが
+   * 送ったパラメータ名であり、未知の名前がそのまま返ります。
+   *
+   * <p>ログレベルはWARNです。クライアント側のバグですが、
+   * 連続していればAPIの使い方が誤って伝わっている可能性があります（ADR-0027）。
+   *
+   * @param ex 発生した型変換エラー
+   * @param headers レスポンスヘッダー
+   * @param status 親クラスが決めたステータス（400）
+   * @param request 受け取ったリクエスト
+   * @return 400のレスポンス
+   */
+  // 親の実装を確実に止めるため @Override を付ける。署名がずれたらコンパイルで落ちる。
+  @Override
+  protected ResponseEntity<Object> handleTypeMismatch(
+      TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status,
+      WebRequest request) {
+
+    LOG.warn("値の型が合わない {}: {}={}", describeRequest(request),
+        forLog(ex.getPropertyName()), forLog(ex.getValue()));
+
+    ProblemDetail problem = buildProblem(status, MESSAGE_TYPE_MISMATCH,
+        currentRequestId(), requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
 
@@ -436,11 +488,46 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return MDC.get(RequestIdFilter.MDC_KEY);
   }
 
+
+  /**
+   * 項目の違反から、レスポンスにもログにも出してよいメッセージを選びます。
+   *
+   * <p>型変換に失敗した違反（{@code isBindingFailure()} が true）では、
+   * Spring が組み立てる既定のメッセージにクライアントが送った値がそのまま入ります。
+   * そのまま出すと、レスポンスへの値の混入と、ログへの改行の混入の両方が起きます。
+   * 値は {@code forLog} を通した形でのみログに出すため、ここでは固定の文言に差し替えます。
+   *
+   * <p>制約違反（{@code @Size} など）の既定メッセージはこちらで定義した固定文言のため、
+   * そのまま使います。
+   *
+   * @param fieldError 項目に紐づく違反
+   * @return 出してよいメッセージ
+   */
+  private String messageOf(FieldError fieldError) {
+    return fieldError.isBindingFailure() ? MESSAGE_TYPE_MISMATCH : fieldError.getDefaultMessage();
+  }
+
   /**
    * クライアントに返す1件を選びます。
    *
    * <p>Bean Validation は違反の順序を保証しません。素のまま先頭を取ると
    * 同じリクエストでも返る文言が変わるため、項目名で並べ替えて固定しています。
+   *
+   * <p><b>型変換の失敗は {@code getDefaultMessage()} を使いません。</b>
+   * そこに入っているのは Spring が組み立てた英語の文言で、
+   * <b>クライアントが送った生の値がそのまま埋まっています</b>（実測）。
+   *
+   * <pre>
+   * "Failed to convert property value of type 'java.lang.String' to required
+   *  type 'java.lang.Integer' for property 'ageFrom'; For input string: \"SECRET値\""
+   * </pre>
+   *
+   * 検証を通った値だけをレスポンスに入れる方針（ADR-0020 Q1）に反するため、
+   * 固定の文言に差し替えます。差し替えは {@link #messageOf(FieldError)} が行います（ADR-0033）。
+   * 値は {@code forLog} を通した形でログに出します。
+   *
+   * <p>{@code isBindingFailure()} は「値を型に変換できなかった」違反で true になります。
+   * 制約違反（{@code @Size} など）では false です。
    *
    * @param bindingResult 検証結果
    * @return 返すメッセージ。メッセージが取れない場合は既定の文言
@@ -448,7 +535,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private String firstMessage(BindingResult bindingResult) {
     Optional<String> fromField = bindingResult.getFieldErrors().stream()
         .sorted(Comparator.comparing(FieldError::getField))
-        .map(FieldError::getDefaultMessage)
+        .map(this::messageOf)
         .filter(Objects::nonNull)
         .findFirst();
 
@@ -477,7 +564,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return bindingResult.getAllErrors().stream()
         .map(error -> error instanceof FieldError fieldError
             ? "%s=[%s] %s".formatted(fieldError.getField(), forLog(fieldError.getRejectedValue()),
-            fieldError.getDefaultMessage())
+            messageOf(fieldError))
             : "%s %s".formatted(error.getObjectName(), error.getDefaultMessage()))
         .collect(Collectors.joining(" / "));
   }

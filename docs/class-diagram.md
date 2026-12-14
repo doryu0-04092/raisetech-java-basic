@@ -58,7 +58,7 @@ classDiagram
     direction LR
 
     class StudentController {
-        +getStudentList() List~StudentDetail~
+        +getStudentList(StudentSearchCondition) List~StudentDetail~
         +getStudent(id) StudentDetail
         +registerStudent(StudentDetailCreateRequest) ResponseEntity
         +updateStudent(id, StudentUpdateRequest) ResponseEntity
@@ -66,7 +66,7 @@ classDiagram
     }
 
     class StudentService {
-        +searchStudentList() List~StudentDetail~
+        +searchStudentList(StudentSearchCriteria) List~StudentDetail~
         +searchStudent(id) StudentDetail
         +registerStudent(StudentDetail) StudentDetail
         +updateStudent(Student) void
@@ -81,7 +81,8 @@ classDiagram
 
     class StudentRepository {
         <<interface>>
-        +searchStudentList() List~Student~
+        +searchStudents(StudentSearchCriteria) List~Student~
+        +searchStudentCoursesByStudentIds(ids) List~StudentCourse~
         +searchStudent(id) Student
         +searchStudentCourses(studentId) List~StudentCourse~
         +countLivingStudentsByEmail(email, excludeId) int

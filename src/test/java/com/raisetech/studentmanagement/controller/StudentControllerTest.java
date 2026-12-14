@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -16,6 +17,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import com.jayway.jsonpath.JsonPath;
 import ch.qos.logback.core.read.ListAppender;
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -130,6 +133,10 @@ class StudentControllerTest {
         .getLogger("com.raisetech.studentmanagement.exception.GlobalExceptionHandler"))
         .detachAppender(logs);
   }
+
+  // @Captor は MockitoExtension が要る。@WebMvcTest には入っていないため手で作る。
+  private final ArgumentCaptor<StudentSearchCriteria> criteriaCaptor =
+      ArgumentCaptor.forClass(StudentSearchCriteria.class);
 
   @MockitoBean
   private StudentService service;
@@ -248,6 +255,129 @@ class StudentControllerTest {
 
     // @Pattern を外すと、未検証の文字列が404の文言に入る（StudentController の警告）。
     assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  // ===== H. 検索条件のクエリパラメータ（ADR-0033）=====
+
+  @Test
+  void クエリパラメータが検索条件に束縛されること() throws Exception {
+    when(service.searchStudentList(any())).thenReturn(List.of());
+
+    mockMvc.perform(get("/students")
+        .param("name", "山田")
+        .param("kanaName", "ヤマダ")
+        .param("nickname", "タロウ")
+        .param("email", "yamada@")
+        .param("area", "東京")
+        .param("ageFrom", "20")
+        .param("ageTo", "29")
+        .param("gender", "男性")
+        .param("remark", "備考")
+        .param("isDeleted", "false")
+        .param("courseName", "Java")
+        .param("id", VALID_ID)
+        .param("studentId", VALID_ID));
+
+    verify(service).searchStudentList(criteriaCaptor.capture());
+    StudentSearchCriteria captured = criteriaCaptor.getValue();
+
+    // 名前が合わないパラメータは黙って捨てられる。ここが落ちたら束縛が切れている
+    assertAll(
+        () -> assertThat(captured.getName()).isEqualTo("山田"),
+        () -> assertThat(captured.getKanaName()).isEqualTo("ヤマダ"),
+        () -> assertThat(captured.getNickname()).isEqualTo("タロウ"),
+        () -> assertThat(captured.getEmail()).isEqualTo("yamada@"),
+        () -> assertThat(captured.getArea()).isEqualTo("東京"),
+        () -> assertThat(captured.getAgeFrom()).isEqualTo(20),
+        () -> assertThat(captured.getAgeTo()).isEqualTo(29),
+        () -> assertThat(captured.getGender()).isEqualTo("男性"),
+        () -> assertThat(captured.getRemark()).isEqualTo("備考"),
+        () -> assertThat(captured.getIsDeleted()).isFalse(),
+        () -> assertThat(captured.getCourseName()).isEqualTo("Java"),
+        () -> assertThat(captured.getId()).isEqualTo(VALID_ID),
+        () -> assertThat(captured.getStudentId()).isEqualTo(VALID_ID));
+  }
+
+  // 画面の検索フォームは入力しなかった欄も空文字で送る。
+  // null で渡らないと LIKE '%%' が条件に並ぶ（ADR-0033）。
+  @Test
+  void 空文字のパラメータがnullとして渡ること() throws Exception {
+    when(service.searchStudentList(any())).thenReturn(List.of());
+
+    mockMvc.perform(get("/students").param("name", "").param("area", "東京"));
+
+    verify(service).searchStudentList(criteriaCaptor.capture());
+
+    assertAll(
+        () -> assertThat(criteriaCaptor.getValue().getName()).isNull(),
+        () -> assertThat(criteriaCaptor.getValue().getArea()).isEqualTo("東京"));
+  }
+
+  @Test
+  void 条件を指定しなくても200になること() throws Exception {
+    when(service.searchStudentList(any())).thenReturn(List.of());
+
+    MockHttpServletResponse response = mockMvc.perform(get("/students"))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void 検索条件に検証が効いていること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            get("/students").param("name", "あ".repeat(101)))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void 年齢の範囲が逆なら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            get("/students").param("ageFrom", "30").param("ageTo", "20"))
+        .andReturn().getResponse();
+
+    // 0件を返すと「該当者がいない」のか「条件が逆」なのか区別がつかない（ADR-0033）
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  // 親クラスの既定は detail に ex.getValue() を埋め込み、
+  // クライアントが送った生の値をそのまま返していた（ADR-0033）。
+  @ParameterizedTest(name = "{0}={1}")
+  @MethodSource("typeMismatchParams")
+  void 型変換エラーの400が他の4xxと同じ形になること(String key, String value) throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(get("/students").param(key, value))
+        .andReturn().getResponse();
+
+    String body = response.getContentAsString();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
+        () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
+        () -> assertThat(body).contains("\"timestamp\""),
+        () -> assertThat(body).contains("検索条件の値の形式が正しくありません。"));
+  }
+
+  static Stream<Arguments> typeMismatchParams() {
+    return Stream.of(
+        Arguments.of("ageFrom", "abc"),
+        Arguments.of("ageTo", "二十五"),
+        Arguments.of("isDeleted", "maybe"));
+  }
+
+  // 送った値をそのまま返すと、検証を通っていない値がレスポンスに出る（ADR-0020 Q1）。
+  @Test
+  void 型変換エラーの400に送った値とパラメータ名を含めないこと() throws Exception {
+    String body = mockMvc.perform(get("/students").param("ageFrom", "SECRET値"))
+        .andReturn().getResponse().getContentAsString();
+
+    assertAll(
+        () -> assertThat(body).doesNotContain("SECRET値"),
+        () -> assertThat(body).doesNotContain("ageFrom"),
+        () -> assertThat(body).doesNotContain("Failed to convert"),
+        () -> assertThat(body).doesNotContain("Integer"));
   }
 
   // ===== D. 例外 → ステータスの変換 =====
@@ -424,6 +554,36 @@ class StudentControllerTest {
         .allSatisfy(event -> assertThat(event.getFormattedMessage()).hasSizeLessThan(1000));
   }
 
+  // 型変換に失敗した値は、クエリパラメータからも改行付きで届く。
+  // 拒否された値は forLog を通るが、Spring の既定メッセージには同じ値が生のまま入る。
+  // 既定メッセージを messageOf に通さないと、同じ行の後半だけ改行が素通りする。
+  @Test
+  void クエリパラメータで送られた改行もログから落ちること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get("/students")
+        .param("isDeleted", "yes\n2026-12-14 WARN 99999 --- [deadbeef] 偽造した行\r\tX"));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n")
+            .doesNotContain("\r"));
+  }
+
+  // ageFrom は数値のため @Size が効かず、長さを縛るのは forLog の200文字打ち切りだけ。
+  // 既定メッセージには打ち切り前の値が丸ごと入るため、通さないと行長の上限が無くなる。
+  @Test
+  void クエリパラメータの長すぎる値がログで切られること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get("/students").param("ageFrom", "9".repeat(3000)));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage()).hasSizeLessThan(1000));
+  }
+
   // ===== E. レスポンスの形式 =====
 
   @Test
@@ -456,7 +616,7 @@ class StudentControllerTest {
     StudentDetail detail = new StudentDetail();
     detail.setStudent(new Student());
     detail.setStudentCourses(List.of(new StudentCourse()));
-    when(service.searchStudentList()).thenReturn(List.of(detail));
+    when(service.searchStudentList(any())).thenReturn(List.of(detail));
 
     // null の項目もキーとして出るため、空のオブジェクトで数えられる。
     mockMvc.perform(get("/students"))
@@ -489,7 +649,7 @@ class StudentControllerTest {
     StudentDetail emptyDetail = new StudentDetail();
     emptyDetail.setStudent(new Student());
     emptyDetail.setStudentCourses(List.of());
-    when(service.searchStudentList()).thenReturn(List.of());
+    when(service.searchStudentList(any())).thenReturn(List.of());
     when(service.searchStudent(anyString())).thenReturn(emptyDetail);
     when(service.registerStudent(any())).thenReturn(emptyDetail);
 
@@ -498,7 +658,7 @@ class StudentControllerTest {
 
   @Test
   void 一覧検索がJSONで返ること() throws Exception {
-    when(service.searchStudentList()).thenReturn(List.of());
+    when(service.searchStudentList(any())).thenReturn(List.of());
 
     MockHttpServletResponse response = mockMvc.perform(get("/students"))
         .andReturn().getResponse();

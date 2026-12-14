@@ -50,7 +50,7 @@
 | [0017](0017-validation-message-single-in-body.md) | 検証違反はメッセージ1件のみをレスポンスに入れ、全件はログに残す | 承認 | 2026-11-19 |
 | [0018](0018-remove-catch-all-exception-handler.md) | 想定外の例外を拾う catch-all ハンドラを削除し、503の振り分けだけを残す | 承認 | 2026-11-20 |
 | [0019](0019-exception-handler-matches-nested-causes.md) | @ExceptionHandler の型一致は原因チェーンにも及ぶ。ADR-0016 の理由記述を訂正する | 承認 | 2026-11-21 |
-| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 一部置換（ADR-0030, ADR-0022） | 2026-11-22 |
+| [0020](0020-business-rule-decisions-for-4xx.md) | 4xxの振る舞いを決める。削除済みは存在しない扱いにし、余計な入力は無視する | 一部置換（ADR-0030, ADR-0022, ADR-0033） | 2026-11-22 |
 | [0021](0021-split-request-classes-by-purpose.md) | リクエスト用のクラスを登録用・更新用に分割する | 一部置換（ADR-0022） | 2026-11-22 |
 | [0022](0022-restful-urls.md) | URLを操作名ベースからリソースベースに変える。複数形にし、コースは1件ずつ `PATCH` する | 承認 | 2026-12-14 |
 | [0023](0023-check-preconditions-before-building.md) | 仕組みを作る前に、その仕組みが目的を果たす前提が揃っているかを問う | 承認 | 2026-11-23 |
@@ -63,5 +63,7 @@
 | [0030](0030-request-id-and-access-log.md) | リクエストIDをMDCで通し、入口・出口のアクセスログを追加する | 承認 | 2026-12-12 |
 | [0031](0031-switch-to-pull-request-workflow.md) | Git運用をPRベースに切り替える。`main` 直コミットを禁止し Issue → ブランチ → PR → squash とする | 承認 | 2026-12-14 |
 | [0032](0032-h2-for-repository-tests.md) | リポジトリ層のテストにH2を使い、スキーマを手写しで持つ。ADR-0002 のH2却下を上書きする | 承認 | 2026-12-14 |
+| [0033](0033-student-search-conditions.md) | 受講生の検索は `GET /students` のクエリパラメータで受け、文字列は部分一致・年齢は範囲で絞る | 承認 | 2026-12-14 |
+| [0034](0034-split-update-requests-by-resource.md) | 受講生とコースの更新は必ず別のリクエストに分ける。まとめて受けるエンドポイントは作らない | 承認 | 2026-12-14 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。

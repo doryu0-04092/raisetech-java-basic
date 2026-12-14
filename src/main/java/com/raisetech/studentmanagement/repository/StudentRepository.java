@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.repository;
 
+import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.util.List;
@@ -14,13 +15,43 @@ import org.apache.ibatis.annotations.Param;
 public interface StudentRepository {
 
   /**
-   * 受講生を一覧で取得します。
+   * 条件を指定して受講生を検索します（ADR-0033）。
    *
-   * <p>削除済みは除外します（ADR-0020 Q3）。メソッド名に反して全件ではありません。
+   * <p>{@code null} の項目は「その条件で絞らない」という意味です。
+   * 空文字は {@code LIKE '%%'} になってしまうため、呼び出し側が null に
+   * 直してから渡します（{@code StudentSearchCondition#toCriteria}）。
    *
-   * @return 受講生（削除済みを除く）
+   * <p><b>{@code isDeleted} を指定しなければ削除済みを除外します</b>（ADR-0020 Q3）。
+   * 指定したときだけその値で絞るため、{@code isDeleted=true} で削除済みだけを見られます。
+   *
+   * <p>コース側の条件（{@code courseName} / {@code studentId}）を指定すると
+   * {@code students_courses} と {@code JOIN} します。1受講生が複数コースを持つため
+   * {@code DISTINCT} が必要です。<b>外すと同じ受講生が複数行返ります。</b>
+   *
+   * <p>並び順は {@code name, id} で固定です。{@code name} だけでは同姓同名で
+   * 順序が決まらないため、{@code id} を第2キーに置いています。
+   *
+   * @param criteria 検索条件。全項目 null なら削除済みを除く全件
+   * @return 条件に一致した受講生
    */
-  List<Student> searchStudentList();
+  List<Student> searchStudents(StudentSearchCriteria criteria);
+
+  /**
+   * 指定した受講生IDのコース情報をまとめて取得します。
+   *
+   * <p>検索結果に含まれる受講生の分だけを引くために使います。
+   * 全件を引いてから突き合わせると、絞り込んだ意味が無くなります。
+   *
+   * <p><b>空のリストを渡してはいけません。</b> {@code IN ()} というSQLになり
+   * 構文エラーで落ちます。呼び出し側が0件のときに呼ばないようにしています
+   * （{@code StudentService#searchStudentList}）。
+   *
+   * @param studentIds 受講生IDのリスト。<b>空にしてはいけません</b>
+   * @return それらの受講生のコース情報
+   */
+  List<StudentCourse> searchStudentCoursesByStudentIds(
+      @Param("studentIds") List<String> studentIds);
+
 
   /**
    * 同じメールアドレスを持つ、生きている受講生の件数を数えます。
@@ -41,16 +72,6 @@ public interface StudentRepository {
    */
   int countLivingStudentsByEmail(@Param("email") String email,
       @Param("excludeId") String excludeId);
-
-  /**
-   * 受講生のコース情報の全件検索を行います。
-   *
-   * <p>削除済みの受講生のコースも含みます。除外ルールを {@code students} 側の
-   * 1箇所に持たせるためで、レスポンスには受講生IDで絞られるため出ません。
-   *
-   * @return 受講生のコース情報（全件）
-   */
-  List<StudentCourse> searchStudentCourseList();
 
   /**
    * 受講生の登録を行います。
