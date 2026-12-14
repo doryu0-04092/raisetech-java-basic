@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b2c7e41a-9d55-4e18-9c33-5a1f0e7d2a11",
     "name": "受講生管理システム (受講状態対応)",
-    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n受講状態（ADR-0035・ADR-0036）まで反映してある。\n\n【コードとの対応】\n  GET   /students[?条件]                     → StudentController#getStudentList（ADR-0033）\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent\n  PATCH /students/{id}                      → StudentController#updateStudent\n  POST  /students/{id}/courses                     → StudentController#addStudentCourse（ADR-0036）\n  PATCH /students/{id}/courses/{courseId}          → StudentController#updateStudentCourse\n  PATCH /students/{id}/courses/{courseId}/status   → StudentController#updateCourseStatus（ADR-0036）\n\nこのファイルは自動生成ではなく、コードから手で同期している。\n同じディレクトリの build-collection.js は ADR-0022 より前の内容で止まっている。\n実行するとこのファイルを古い内容で上書きするため、使ってはいけない。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
+    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n受講状態（ADR-0035・ADR-0036）まで反映してある。\n\n【コードとの対応】\n  GET   /students[?条件]                     → StudentController#getStudentList（ADR-0033）\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent（201）\n  PATCH /students/{id}                      → StudentController#updateStudent\n  POST  /students/{id}/courses                     → StudentController#addStudentCourse（ADR-0036・201）\n  PATCH /students/{id}/courses/{courseId}          → StudentController#updateStudentCourse\n  PATCH /students/{id}/courses/{courseId}/status   → StudentController#updateCourseStatus（ADR-0036）\n\n【POST のステータス】\n  2本の POST は 201 を返し、Location に受講生詳細のURL（/students/{id}）が入る（ADR-0037）。\n  コース追加の Location も受講生詳細を指す。コース1件を単体で返すGETが無いため。\n  それ以外は 200。\n\nこのファイルは自動生成ではなく、コードから手で同期している。\n同じディレクトリの build-collection.js は ADR-0022 より前の内容で止まっている。\n実行するとこのファイルを古い内容で上書きするため、使ってはいけない。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -282,7 +282,7 @@
             }
           }
         },
-        "description": "期待: 200。採番したIDを含む登録結果が返る。\n\n登録では受講生とコースを1回で作るため、student という箱と\nstudentCourses がそのまま残っている。コースは1件以上必須（ADR-0020 Q9・Q11）。\n\nid・studentId・受講期間はサーバーが決めるため、送っても入る場所が無い。\n400ではなく200で無視される（ADR-0020 Q7・Q22）。\n\n2回目以降はメールアドレスの重複で409になる。"
+        "description": "期待: 201。採番したIDを含む登録結果が返る。\n\nレスポンスヘッダーの Location に /students/{採番したID} が入る（ADR-0037）。\nそのURLをそのまま GET すれば、登録した受講生詳細が取れる。\n\n登録では受講生とコースを1回で作るため、student という箱と\nstudentCourses がそのまま残っている。コースは1件以上必須（ADR-0020 Q9・Q11）。\nstudentCourses に [null] を入れると400になる（空の要素は指定できない）。\n\nid・studentId・受講期間はサーバーが決めるため、送っても入る場所が無い。\n400ではなく201で無視される（ADR-0020 Q7・Q22）。\n\n2回目以降はメールアドレスの重複で409になる。"
       },
       "response": []
     },
@@ -349,7 +349,7 @@
             }
           }
         },
-        "description": "期待: 200。登録したコース情報が返る（採番したIDと受講期間を含む）。\n\n2件目以降のコースを足すための口（ADR-0036）。\n受講期間はサーバーが当日と1年後を入れる（ADR-0020 Q15）。\n送れるのはコース名だけで、id / studentId / startDate / endDate を\n書いても無視される（フィールドが無いため値の入る場所がない）。\n\n受講状態は「仮登録」で作られる。レスポンスには含めない。\n新しいコースの状態は必ず「仮登録」と決まっているため（ADR-0035）。\n\n受講生が存在しない場合と削除済みの場合は、どちらも404。\n\n【未対応】同じコース名を2回登録できる（ADR-0020 Q12 で未決）。"
+        "description": "期待: 201。登録したコース情報が返る（採番したIDと受講期間を含む）。\n\nレスポンスヘッダーの Location に /students/{受講生ID} が入る（ADR-0037）。\n指すのは作ったコースではなく、持ち主の受講生詳細である。\nコース1件を単体で返すGETが無いため、作ったコース自身のURLは書けない。\n\n2件目以降のコースを足すための口（ADR-0036）。\n受講期間はサーバーが当日と1年後を入れる（ADR-0020 Q15）。\n送れるのはコース名だけで、id / studentId / startDate / endDate を\n書いても無視される（フィールドが無いため値の入る場所がない）。\n\n受講状態は「仮登録」で作られる。レスポンスには含めない。\n新しいコースの状態は必ず「仮登録」と決まっているため（ADR-0035）。\n\n受講生が存在しない場合と削除済みの場合は、どちらも404。\n\n【未対応】同じコース名を2回登録できる（ADR-0020 Q12 で未決）。"
       },
       "response": []
     },

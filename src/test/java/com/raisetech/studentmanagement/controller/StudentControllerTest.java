@@ -643,29 +643,30 @@ class StudentControllerTest {
   // ===== A. URL とHTTPメソッドの配線 =====
   // 壊れると起動すればすぐ分かるため優先度は低いが、1メソッドで足りる。
 
+  // 期待するステータスも並べる。POST は201、それ以外は200（ADR-0037）。
   static Stream<Arguments> endpoints() {
     return Stream.of(
-        Arguments.of("GET /students", get("/students")),
-        Arguments.of("GET /students/{id}", get("/students/" + VALID_ID)),
+        Arguments.of("GET /students", get("/students"), 200),
+        Arguments.of("GET /students/{id}", get("/students/" + VALID_ID), 200),
         Arguments.of("POST /students", post("/students")
-            .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON)),
+            .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON), 201),
         Arguments.of("PATCH /students/{id}", patch("/students/" + VALID_ID)
-            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON)),
+            .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON), 200),
         Arguments.of("POST /students/{id}/courses",
             post("/students/" + VALID_ID + "/courses")
-                .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON)),
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON), 201),
         Arguments.of("PATCH /students/{id}/courses/{courseId}/status",
             patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
-                .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON)),
+                .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON), 200),
         Arguments.of("PATCH /students/{id}/courses/{courseId}",
             patch("/students/" + VALID_ID + "/courses/" + COURSE_ID)
-                .contentType(MediaType.APPLICATION_JSON).content(COURSE_UPDATE_JSON)));
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_UPDATE_JSON), 200));
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("endpoints")
   void エンドポイント7つが配線されていること(String description,
-      MockHttpServletRequestBuilder request)
+      MockHttpServletRequestBuilder request, int expected)
       throws Exception {
     StudentDetail emptyDetail = new StudentDetail();
     emptyDetail.setStudent(new Student());
@@ -675,7 +676,8 @@ class StudentControllerTest {
     when(service.registerStudent(any())).thenReturn(emptyDetail);
     when(service.addStudentCourse(anyString(), any())).thenReturn(new StudentCourse());
 
-    assertThat(mockMvc.perform(request).andReturn().getResponse().getStatus()).isEqualTo(200);
+    assertThat(mockMvc.perform(request).andReturn().getResponse().getStatus())
+        .isEqualTo(expected);
   }
 
   @Test
@@ -706,7 +708,7 @@ class StudentControllerTest {
   }
 
   // サーバーが決める4項目はリクエストクラスにフィールドが無いため、
-  // 送られても値の入る場所がない。400ではなく200で無視される（ADR-0021）。
+  // 送られても値の入る場所がない。400ではなく201で無視される（ADR-0021）。
   @Test
   void コース追加でサーバーが決める項目を送っても無視されること() throws Exception {
     ArgumentCaptor<StudentCourse> courseCaptor = ArgumentCaptor.forClass(StudentCourse.class);
@@ -728,7 +730,7 @@ class StudentControllerTest {
     verify(service).addStudentCourse(anyString(), courseCaptor.capture());
     StudentCourse passed = courseCaptor.getValue();
     assertAll(
-        () -> assertThat(response.getStatus()).isEqualTo(200),
+        () -> assertThat(response.getStatus()).isEqualTo(201),
         () -> assertThat(passed.getId()).isNull(),
         () -> assertThat(passed.getStudentId()).isNull(),
         () -> assertThat(passed.getStartDate()).isNull(),
@@ -976,5 +978,61 @@ class StudentControllerTest {
     assertAll(
         () -> assertThat(response.getStatus()).isEqualTo(400),
         () -> verify(service, never()).registerStudent(any()));
+  }
+
+  // ===== K. 201 と Location（ADR-0037）=====
+  //
+  // Location が指すのは受講生詳細のURL。コース追加でも同じ場所を指す。
+  // コース1件を単体で返すGETが無いため、作ったコース自身のURLは書けない。
+
+  @Test
+  void 登録が201を返しLocationに受講生詳細のURLが入ること() throws Exception {
+    Student registered = new Student();
+    registered.setId(VALID_ID);
+    StudentDetail detail = new StudentDetail();
+    detail.setStudent(registered);
+    detail.setStudentCourses(List.of());
+    when(service.registerStudent(any())).thenReturn(detail);
+
+    MockHttpServletResponse response = mockMvc.perform(post("/students")
+            .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON))
+        .andReturn().getResponse();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(201),
+        () -> assertThat(response.getHeader("Location")).isEqualTo("/students/" + VALID_ID));
+  }
+
+  @Test
+  void コース追加が201を返しLocationに受講生詳細のURLが入ること() throws Exception {
+    StudentCourse registered = new StudentCourse();
+    registered.setStudentId(VALID_ID);
+    when(service.addStudentCourse(anyString(), any())).thenReturn(registered);
+
+    MockHttpServletResponse response = mockMvc.perform(
+            post("/students/" + VALID_ID + "/courses")
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON))
+        .andReturn().getResponse();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(201),
+        () -> assertThat(response.getHeader("Location")).isEqualTo("/students/" + VALID_ID));
+  }
+
+  // パス変数をそのまま使っていると、ここが通らない。
+  // 実際に紐付いた受講生のIDを返すことを固定する。
+  @Test
+  void コース追加のLocationはサービスが返した受講生IDを使うこと() throws Exception {
+    String linkedId = "99999999-9999-4999-8999-999999999999";
+    StudentCourse registered = new StudentCourse();
+    registered.setStudentId(linkedId);
+    when(service.addStudentCourse(anyString(), any())).thenReturn(registered);
+
+    MockHttpServletResponse response = mockMvc.perform(
+            post("/students/" + VALID_ID + "/courses")
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON))
+        .andReturn().getResponse();
+
+    assertThat(response.getHeader("Location")).isEqualTo("/students/" + linkedId);
   }
 }

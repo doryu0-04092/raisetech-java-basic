@@ -65,6 +65,7 @@ classDiagram
         +addStudentCourse(id, StudentCourseCreateRequest) ResponseEntity
         +updateStudentCourse(id, courseId, StudentCourseUpdateRequest) ResponseEntity
         +updateCourseStatus(id, courseId, CourseStatusUpdateRequest) ResponseEntity
+        -studentLocation(studentId) URI
     }
 
     class StudentService {
