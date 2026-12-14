@@ -11,6 +11,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.raisetech.studentmanagement.domain.StudentDetail;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
@@ -20,10 +22,13 @@ import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
 import java.util.List;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -105,6 +110,25 @@ class StudentControllerTest {
 
   @Autowired
   private MockMvc mockMvc;
+
+  /** GlobalExceptionHandler が出したログを捕まえる。F群のテストで使う。 */
+  private ListAppender<ILoggingEvent> logs;
+
+  @BeforeEach
+  void captureLogs() {
+    logs = new ListAppender<>();
+    logs.start();
+    ((ch.qos.logback.classic.Logger) LoggerFactory
+        .getLogger("com.raisetech.studentmanagement.exception.GlobalExceptionHandler"))
+        .addAppender(logs);
+  }
+
+  @AfterEach
+  void releaseLogs() {
+    ((ch.qos.logback.classic.Logger) LoggerFactory
+        .getLogger("com.raisetech.studentmanagement.exception.GlobalExceptionHandler"))
+        .detachAppender(logs);
+  }
 
   @MockitoBean
   private StudentService service;
@@ -257,6 +281,50 @@ class StudentControllerTest {
     // 実際の500応答はサーブレットのエラー転送が作るため、MockMvc では観測できない。
     assertThatThrownBy(this::performUpdate)
         .hasRootCauseInstanceOf(NullPointerException.class);
+  }
+
+  // ===== F. ログ偽造の防止 =====
+
+  // ログは改行で1件を区切るため、値に改行が混ざると1件が2件に見える。
+  // 偽のタイムスタンプ・スレッド名・リクエストIDを並べた行を作られると本物と区別できない。
+  // GlobalExceptionHandler#forLog を外すと、ここが落ちる。
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("logForgeryAttempts")
+  void ログに出す値から改行が落ちること(String description, String path) throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get(path));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n")
+            .doesNotContain("\r"));
+  }
+
+  static Stream<Arguments> logForgeryAttempts() {
+    return Stream.of(
+        Arguments.of("改行をパス変数に混ぜる", "/student/x\n偽造した行"),
+        Arguments.of("復帰をパス変数に混ぜる", "/student/x\r偽造した行"),
+        Arguments.of("タブをパス変数に混ぜる", "/student/x\t偽造した行"));
+  }
+
+  @Test
+  void 長すぎる値がログで切られること() throws Exception {
+    logs.list.clear();
+    String longName = "あ".repeat(5000);
+
+    mockMvc.perform(post("/registerStudent").contentType(MediaType.APPLICATION_JSON)
+        .content("""
+            {"student":{"name":"%s","kanaName":"カナ ナマエ",
+             "email":"a@example.com","area":"東京","age":30,"gender":"男性"},
+             "studentCourses":[{"courseName":"Javaコース",
+             "startDate":"2026-01-01","endDate":"2026-06-30"}]}"""
+            .formatted(longName)));
+
+    assertThat(logs.list)
+        .isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage()).hasSizeLessThan(1000));
   }
 
   // ===== E. レスポンスの形式 =====
