@@ -1,15 +1,16 @@
 package com.raisetech.studentmanagement.exception;
 
+import com.raisetech.studentmanagement.web.RequestIdFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -102,11 +103,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       WebRequest request) {
 
     BindingResult bindingResult = ex.getBindingResult();
-    String errorId = newErrorId();
-    LOG.warn("[{}] リクエストの検証に失敗（{}件） {}: {}", errorId, bindingResult.getErrorCount(),
+    String requestId = currentRequestId();
+    LOG.warn("リクエストの検証に失敗（{}件） {}: {}", bindingResult.getErrorCount(),
         describeRequest(request), allViolationsForLog(bindingResult));
 
-    ProblemDetail problem = buildProblem(status, firstMessage(bindingResult), errorId,
+    ProblemDetail problem = buildProblem(status, firstMessage(bindingResult), requestId,
         requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
@@ -115,7 +116,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * パス変数・クエリパラメータの検証違反の処理です。
    *
    * <p>上書きしないと、文言が英語の既定値（{@code "Validation failure"}）になり、
-   * {@code errorId} も付かず、ログに1件も出ません。
+   * {@code requestId} も付かず、ログに1件も出ません。
    *
    * <p>違反した値はレスポンスに含めません。未検証の文字列を返さないためです
    * （ADR-0020 Q1）。値はログにだけ出します。
@@ -134,11 +135,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       HandlerMethodValidationException ex, HttpHeaders headers, HttpStatusCode status,
       WebRequest request) {
 
-    String errorId = newErrorId();
-    LOG.warn("[{}] パス変数・クエリパラメータの検証に失敗 {}: {}",
-        errorId, describeRequest(request), allViolationsForLog(ex));
+    String requestId = currentRequestId();
+    LOG.warn("パス変数・クエリパラメータの検証に失敗 {}: {}",
+        describeRequest(request), allViolationsForLog(ex));
 
-    ProblemDetail problem = buildProblem(status, firstMessage(ex), errorId,
+    ProblemDetail problem = buildProblem(status, firstMessage(ex), requestId,
         requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
@@ -147,7 +148,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    * リクエストボディを読めなかった場合の処理です。
    *
    * <p>上書きしないと、文言が英語の既定値（{@code "Failed to read request"}）になり、
-   * {@code errorId} も付かず、ログに1件も出ません。突き合わせる相手が存在しないため、
+   * {@code requestId} も付かず、ログに1件も出ません。突き合わせる相手が存在しないため、
    * 「400が返った」以上のことが調査できません（Issue #3）。
    *
    * <p><b>{@code ex.getMessage()} をレスポンスに入れてはいけません。</b>
@@ -168,11 +169,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status,
       WebRequest request) {
 
-    String errorId = newErrorId();
-    LOG.warn("[{}] リクエストボディを読み取れない {}: {}",
-        errorId, describeRequest(request), ex.getMostSpecificCause().getMessage());
+    String requestId = currentRequestId();
+    LOG.warn("リクエストボディを読み取れない {}: {}",
+        describeRequest(request), ex.getMostSpecificCause().getMessage());
 
-    ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, errorId,
+    ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, requestId,
         requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
@@ -189,12 +190,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(StudentNotFoundException.class)
   public ProblemDetail handleStudentNotFound(StudentNotFoundException e,
       HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.info("[{}] 該当する受講生なし {} {} id={}",
-        errorId, request.getMethod(), request.getRequestURI(), e.getStudentId());
+    String requestId = currentRequestId();
+    LOG.info("該当する受講生なし {} {} id={}",
+        request.getMethod(), request.getRequestURI(), e.getStudentId());
 
     return buildProblem(HttpStatus.NOT_FOUND, studentNotFoundMessage(e.getStudentId()),
-        errorId, request.getRequestURI());
+        requestId, request.getRequestURI());
   }
 
   /**
@@ -211,12 +212,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(StudentCourseNotFoundException.class)
   public ProblemDetail handleStudentCourseNotFound(StudentCourseNotFoundException e,
       HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.info("[{}] 該当するコース情報なし {} {} courseId={} studentId={}",
-        errorId, request.getMethod(), request.getRequestURI(), e.getCourseId(),
+    String requestId = currentRequestId();
+    LOG.info("該当するコース情報なし {} {} courseId={} studentId={}",
+        request.getMethod(), request.getRequestURI(), e.getCourseId(),
         e.getStudentId());
 
-    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_COURSE_NOT_FOUND, errorId,
+    return buildProblem(HttpStatus.NOT_FOUND, MESSAGE_COURSE_NOT_FOUND, requestId,
         request.getRequestURI());
   }
 
@@ -233,11 +234,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DuplicateEmailException.class)
   public ProblemDetail handleDuplicateEmail(DuplicateEmailException e,
       HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.warn("[{}] メールアドレスの重複 {} {} email={}",
-        errorId, request.getMethod(), request.getRequestURI(), e.getEmail());
+    String requestId = currentRequestId();
+    LOG.warn("メールアドレスの重複 {} {} email={}",
+        request.getMethod(), request.getRequestURI(), e.getEmail());
 
-    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, requestId,
         request.getRequestURI());
   }
 
@@ -259,11 +260,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DuplicateKeyException.class)
   public ProblemDetail handleDuplicateKey(DuplicateKeyException e,
       HttpServletRequest request) {
-    String errorId = newErrorId();
-    LOG.warn("[{}] 一意制約違反。サービス層のチェックをすり抜けた {} {}",
-        errorId, request.getMethod(), request.getRequestURI(), e);
+    String requestId = currentRequestId();
+    LOG.warn("一意制約違反。サービス層のチェックをすり抜けた {} {}",
+        request.getMethod(), request.getRequestURI(), e);
 
-    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+    return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, requestId,
         request.getRequestURI());
   }
 
@@ -295,26 +296,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    */
   @ExceptionHandler(DataAccessException.class)
   public ProblemDetail handleDataAccess(DataAccessException e, HttpServletRequest request) {
-    String errorId = newErrorId();
+    String requestId = currentRequestId();
 
     if (isConnectionProblem(e)) {
-      LOG.error("[{}] DBに接続できない、またはタイムアウト {} {}",
-          errorId, request.getMethod(), request.getRequestURI(), e);
-      return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, MESSAGE_UNAVAILABLE, errorId,
+      LOG.error("DBに接続できない、またはタイムアウト {} {}",
+          request.getMethod(), request.getRequestURI(), e);
+      return buildProblem(HttpStatus.SERVICE_UNAVAILABLE, MESSAGE_UNAVAILABLE, requestId,
           request.getRequestURI());
     }
 
     // 文言を handleDuplicateKey と分けている。どちらの経路を通ったかがログで分かる。
     if (hasCause(e, DuplicateKeyException.class)) {
-      LOG.warn("[{}] 一意制約違反。包まれた状態で届いた {} {}",
-          errorId, request.getMethod(), request.getRequestURI(), e);
-      return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, errorId,
+      LOG.warn("一意制約違反。包まれた状態で届いた {} {}",
+          request.getMethod(), request.getRequestURI(), e);
+      return buildProblem(HttpStatus.CONFLICT, MESSAGE_DUPLICATE_EMAIL, requestId,
           request.getRequestURI());
     }
 
-    LOG.error("[{}] DBアクセスに失敗 {} {}",
-        errorId, request.getMethod(), request.getRequestURI(), e);
-    return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, errorId,
+    LOG.error("DBアクセスに失敗 {} {}",
+        request.getMethod(), request.getRequestURI(), e);
+    return buildProblem(HttpStatus.INTERNAL_SERVER_ERROR, MESSAGE_SERVER_ERROR, requestId,
         request.getRequestURI());
   }
 
@@ -360,16 +361,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
    *
    * <p><b>例外のメッセージ・クラス名・スタックトレース・SQL・テーブル名・
    * ファイルパスは一切含めてはいけません。</b>内部構造が漏れると攻撃の
-   * 下調べに使われます。詳細はログ側に出し、{@code errorId} で突き合わせます。
+   * 下調べに使われます。詳細はログ側に出し、{@code requestId} で突き合わせます。
    * テストで固定する作業は Issue #2。
    *
    * @param status 返すHTTPステータス
    * @param detail クライアントに見せる文言
-   * @param errorId ログと突き合わせるための識別子
+   * @param requestId ログと突き合わせるための識別子
    * @param requestPath リクエストされたパス。取得できない場合は null
    * @return 組み立てたレスポンス本体
    */
-  private ProblemDetail buildProblem(HttpStatusCode status, String detail, String errorId,
+  private ProblemDetail buildProblem(HttpStatusCode status, String detail, String requestId,
       String requestPath) {
     ProblemDetail problem = ProblemDetail.forStatus(status);
     problem.setTitle(HttpStatus.valueOf(status.value()).getReasonPhrase());
@@ -377,20 +378,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     if (requestPath != null) {
       problem.setInstance(URI.create(requestPath));
     }
-    problem.setProperty("errorId", errorId);
+    problem.setProperty("requestId", requestId);
     problem.setProperty("timestamp", Instant.now());
     return problem;
   }
 
   /**
-   * ログとレスポンスを突き合わせるための識別子を発行します。
+   * このリクエストの識別子を MDC から取り出します。
    *
-   * <p>口頭やチャットで伝えられる長さにするため、UUIDの先頭8文字のみを使います。
+   * <p>採番は {@link RequestIdFilter} が入口で行います（ADR-0030）。ここでは発行しません。
+   * Filter を通らない経路では null になり、レスポンスの {@code requestId} も null になります。
    *
-   * @return 8文字の識別子
+   * @return 8文字の識別子。Filter を通っていない場合は null
    */
-  private String newErrorId() {
-    return UUID.randomUUID().toString().substring(0, 8);
+  private String currentRequestId() {
+    return MDC.get(RequestIdFilter.MDC_KEY);
   }
 
   /**

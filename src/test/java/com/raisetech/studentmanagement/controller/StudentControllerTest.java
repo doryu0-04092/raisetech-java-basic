@@ -273,8 +273,11 @@ class StudentControllerTest {
         () -> assertThat(body).contains("\"status\":404"),
         () -> assertThat(body).contains("\"title\":\"Not Found\""),
         () -> assertThat(body).contains("\"instance\":\"/updateStudent\""),
-        () -> assertThat(body).containsPattern("\"errorId\":\"[0-9a-f]{8}\""),
-        () -> assertThat(body).contains("\"timestamp\""));
+        () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
+        () -> assertThat(body).contains("\"timestamp\""),
+        // ヘッダーとボディが同じ値を指すこと（ADR-0030）。ずれると調査でログに辿り着けない。
+        () -> assertThat(body)
+            .contains("\"requestId\":\"" + response.getHeader("X-Request-Id") + "\""));
   }
 
   // レスポンスに出す項目を増やしたら、ここで必ず止まる。

@@ -139,7 +139,7 @@ sequenceDiagram
 
     Note over Svc,DB: RuntimeException なのでロールバック<br/>名前の変更も1件目のコース名も巻き戻る
     Svc-->>GEH: StudentCourseNotFoundException
-    GEH->>GEH: ログに INFO で記録（errorId 付き）
+    GEH->>GEH: ログに INFO で記録（requestId 付き）
     GEH-->>C: 404 + ProblemDetail
 ```
 
