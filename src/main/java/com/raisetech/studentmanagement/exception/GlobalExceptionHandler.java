@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,6 +67,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
   // 親クラスが protected な logger（Commons Logging）を持っているため名前を変える
   private static final Logger LOG = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+  /** ログに出す値から落とす文字。CR・LF・その他の制御文字。 */
+  private static final Pattern LOG_UNSAFE =
+      Pattern.compile("[\\u0000-\\u001f\\u007f]");
+
+  /** ログに出す値の上限。超えた分は切る。 */
+  private static final int LOG_VALUE_MAX = 200;
 
   private static final String MESSAGE_SERVER_ERROR = "サーバー内部でエラーが発生しました。";
   private static final String MESSAGE_UNAVAILABLE = "一時的に処理できません。時間をおいて再度お試しください。";
@@ -171,7 +179,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     String requestId = currentRequestId();
     LOG.warn("リクエストボディを読み取れない {}: {}",
-        describeRequest(request), ex.getMostSpecificCause().getMessage());
+        describeRequest(request), forLog(ex.getMostSpecificCause().getMessage()));
 
     ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, requestId,
         requestPath(request));
@@ -455,7 +463,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private String allViolationsForLog(BindingResult bindingResult) {
     return bindingResult.getAllErrors().stream()
         .map(error -> error instanceof FieldError fieldError
-            ? "%s=[%s] %s".formatted(fieldError.getField(), fieldError.getRejectedValue(),
+            ? "%s=[%s] %s".formatted(fieldError.getField(), forLog(fieldError.getRejectedValue()),
             fieldError.getDefaultMessage())
             : "%s %s".formatted(error.getObjectName(), error.getDefaultMessage()))
         .collect(Collectors.joining(" / "));
@@ -489,7 +497,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     return ex.getParameterValidationResults().stream()
         .flatMap(result -> result.getResolvableErrors().stream()
             .map(error -> result.getMethodParameter().getParameterName()
-                + "=" + result.getArgument()
+                + "=" + forLog(result.getArgument())
                 + ": " + error.getDefaultMessage()))
         .collect(Collectors.joining(", "));
   }
@@ -522,5 +530,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
       return raw.getMethod() + " " + raw.getRequestURI();
     }
     return "(不明なリクエスト)";
+  }
+
+  /**
+   * クライアント由来の値を、ログに出せる形にして返します。
+   *
+   * <p><b>制御文字を落とします。</b>ログは改行で1件を区切るため、値に改行が混ざると
+   * 1件が2件に見えます。偽のタイムスタンプ・スレッド名・リクエストIDを並べた行を
+   * 作られると、本物と区別できません（2026-12-14 に実測）。
+   *
+   * <p>長さも {@value #LOG_VALUE_MAX} 文字で切ります。検証違反の値は
+   * 長さ制限を超えて届くため、そのまま出すと1リクエストでログを膨らませられます。
+   *
+   * <p><b>ログに出す値を増やすときは必ずここを通してください。</b>
+   * 個別に対処すると、新しく足した1箇所だけが抜けます。
+   *
+   * @param value クライアント由来の値。null 可
+   * @return ログに出せる形にした文字列
+   */
+  private String forLog(Object value) {
+    if (value == null) {
+      return "null";
+    }
+    String text = LOG_UNSAFE.matcher(value.toString()).replaceAll("_");
+    return text.length() <= LOG_VALUE_MAX
+        ? text
+        : text.substring(0, LOG_VALUE_MAX) + "...(以下" + (text.length() - LOG_VALUE_MAX) + "文字)";
   }
 }

@@ -135,14 +135,33 @@ class RequestIdFilterTest {
   }
 
   @Test
-  void 例外が飛んでも出口のログが出ること() {
+  void 例外が飛んだら中断としてERRORで記録されること() {
     FilterChain throwing = (req, res) -> {
       throw new IOException("処理中の例外");
     };
 
     assertThatThrownBy(() -> sut.doFilter(request, response, throwing))
         .isInstanceOf(IOException.class);
-    assertThat(logs.list.get(1).getFormattedMessage()).startsWith("完了 GET /studentList -> ");
+    assertAll(
+        () -> assertThat(logs.list).hasSize(2),
+        () -> assertThat(logs.list.get(1).getLevel()).isEqualTo(Level.ERROR),
+        () -> assertThat(logs.list.get(1).getFormattedMessage())
+            .startsWith("中断 GET /studentList ("),
+        // 例外の情報はログにだけ出す。スタックトレースを添えないとIDと結びつかない。
+        () -> assertThat(logs.list.get(1).getThrowableProxy()).isNotNull());
+  }
+
+  // 例外が外に出た時点ではステータスが未確定で、response.getStatus() は 200 を返す。
+  // 完了行を出すと「落ちたリクエストが成功に見える」状態になる（実測で確認済み）。
+  @Test
+  void 例外が飛んだときに完了行を出さないこと() {
+    FilterChain throwing = (req, res) -> {
+      throw new IllegalStateException("想定外");
+    };
+
+    assertThatThrownBy(() -> sut.doFilter(request, response, throwing))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(logs.list).noneMatch(e -> e.getFormattedMessage().startsWith("完了"));
   }
 
   @Test
