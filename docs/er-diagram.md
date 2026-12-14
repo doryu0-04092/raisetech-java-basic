@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画21「実際に構築するWebアプリの解説とテーブル設計」
 
-**対応マイグレーション: V4 まで適用した状態**（`src/main/resources/db/migration/`）
+**対応マイグレーション: V5 まで適用した状態**（`src/main/resources/db/migration/`）
 更新ルールは末尾の「このER図の更新ルール」を参照。
 
 ## 目的・要件
@@ -92,6 +92,7 @@ API         コース0件のリクエストは400で弾かれる（StudentDetail
 | 索引 | `KEY idx_students_courses_student_id (student_id)` |
 | 生成列 | `email_key`（後述。`INSERT` / `UPDATE` に書くとエラー） |
 | 一意制約 | `uk_course_statuses_course_id UNIQUE (course_id)`（1コース1行） |
+| 値の制約 | `ck_course_statuses_status CHECK (status IN (...))`（4つの状態のみ。V5） |
 
 ## 1対多にした理由
 
@@ -136,6 +137,7 @@ ER図は「現在の状態」だけを表すため、どのマイグレーショ
 | `V2__add_remark_and_is_deleted.sql` | `students` に `remark` と `is_deleted` を追加 |
 | `V3__change_date_type_and_add_email_unique.sql` | `students_courses` の `start_date` / `end_date` を `DATETIME` → `DATE NOT NULL` に変更。`students` に `email_key`（生成列）と UNIQUE 制約を追加 |
 | `V4__create_course_statuses.sql` | `course_statuses` を新規作成。既存の全コースに「仮登録」を投入 |
+| `V5__add_status_check_to_course_statuses.sql` | `course_statuses.status` を4つの状態に縛る CHECK 制約を追加 |
 
 ### `is_deleted` の実際の型
 

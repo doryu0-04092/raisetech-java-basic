@@ -41,7 +41,7 @@ class StudentDetailConverterTest {
         コース("c2", "s2"),
         コース("c3", "s1"));
 
-    List<StudentDetail> actual = sut.convertStudentDetails(students, courses);
+    List<StudentDetail> actual = sut.convertStudentDetails(students, courses, List.of());
 
     assertThat(actual).hasSize(2);
 
@@ -63,7 +63,8 @@ class StudentDetailConverterTest {
   void 受講生に紐づかないコースを捨てること() {
     List<StudentDetail> actual = sut.convertStudentDetails(
         List.of(受講生("s1")),
-        List.of(コース("c1", "s1"), コース("c2", "削除済みの受講生")));
+        List.of(コース("c1", "s1"), コース("c2", "削除済みの受講生")),
+        List.of());
 
     assertThat(actual.get(0).getStudentCourses())
         .extracting(StudentCourse::getId)
@@ -74,7 +75,8 @@ class StudentDetailConverterTest {
   void コースが0件の受講生には空のリストを渡すこと() {
     List<StudentDetail> actual = sut.convertStudentDetails(
         List.of(受講生("s1")),
-        List.of(コース("c1", "s2")));
+        List.of(コース("c1", "s2")),
+        List.of());
 
     assertThat(actual).hasSize(1);
     assertThat(actual.get(0).getStudentCourses()).isEmpty();
@@ -82,12 +84,14 @@ class StudentDetailConverterTest {
 
   @Test
   void 受講生が0件なら空のリストを返すこと() {
-    assertThat(sut.convertStudentDetails(List.of(), List.of(コース("c1", "s1")))).isEmpty();
+    assertThat(sut.convertStudentDetails(
+        List.of(), List.of(コース("c1", "s1")), List.of())).isEmpty();
   }
 
   @Test
   void コースが0件でも受講生を返すこと() {
-    List<StudentDetail> actual = sut.convertStudentDetails(List.of(受講生("s1")), List.of());
+    List<StudentDetail> actual =
+        sut.convertStudentDetails(List.of(受講生("s1")), List.of(), List.of());
 
     assertThat(actual).hasSize(1);
     assertThat(actual.get(0).getStudentCourses()).isEmpty();
@@ -99,7 +103,8 @@ class StudentDetailConverterTest {
   void 受講生のIDがnullの場合はNullPointerExceptionになること() {
     assertThatThrownBy(() -> sut.convertStudentDetails(
         List.of(受講生(null)),
-        List.of(コース("c1", "s1"))))
+        List.of(コース("c1", "s1")),
+        List.of()))
         .isInstanceOf(NullPointerException.class);
   }
 
@@ -109,7 +114,8 @@ class StudentDetailConverterTest {
   void コースの受講生IDがnullの場合は紐づけずに捨てること() {
     List<StudentDetail> actual = sut.convertStudentDetails(
         List.of(受講生("s1")),
-        List.of(コース("c1", null)));
+        List.of(コース("c1", null)),
+        List.of());
 
     assertThat(actual.get(0).getStudentCourses()).isEmpty();
   }
@@ -178,14 +184,14 @@ class StudentDetailConverterTest {
         .containsExactly("c1", "c2", "c3");
   }
 
-  // 引数2つの呼び出しは、状態を扱わない既存の経路のために残してある。
   // null ではなく空のリストにしないと、レスポンスで courseStatuses が
   // null になり、クライアント側が配列として扱えない。
   @Test
-  void 状態を渡さない場合は空のリストになること() {
+  void 状態が空のリストなら空のリストを返すこと() {
     List<StudentDetail> actual = sut.convertStudentDetails(
         List.of(受講生("s1")),
-        List.of(コース("c1", "s1")));
+        List.of(コース("c1", "s1")),
+        List.of());
 
     assertThat(actual.get(0).getCourseStatuses()).isEmpty();
   }

@@ -22,23 +22,11 @@ import org.springframework.stereotype.Component;
 class StudentDetailConverter {
 
   /**
-   * 受講生に紐づくコース情報をマッピングします。
+   * 受講生に紐づくコース情報と受講状態をマッピングします。
    *
    * <p>受講生に紐づかないコースは捨てます。一覧検索ではコース側を全件引くため、
    * 削除済みの受講生のコースも渡ってきます。ここで絞られることが、
    * 除外ルールを {@code students} 側の1箇所に持たせられる根拠です。
-   *
-   * @param students 受講生一覧
-   * @param studentCourses 受講生のコース情報一覧
-   * @return 受講生詳細情報のリスト
-   */
-  public List<StudentDetail> convertStudentDetails(List<Student> students,
-      List<StudentCourse> studentCourses) {
-    return convertStudentDetails(students, studentCourses, List.of());
-  }
-
-  /**
-   * 受講生に紐づくコース情報と受講状態をマッピングします。
    *
    * <p>受講状態はコース経由で紐づけます。{@code course_statuses} は受講生IDを
    * 持たないため、先に紐づいたコースのIDを集めてから絞ります。
@@ -47,6 +35,10 @@ class StudentDetailConverter {
    * コース1件につき状態1行はDBの一意制約と登録時のトランザクションで
    * 保証していますが（ADR-0035）、SQLを直接叩けば状態の無いコースを作れます。
    * その場合、そのコースの状態だけが配列から欠けます。
+   *
+   * <p>一方、<b>状態の「値」が4つの状態以外だった場合はここまで届きません。</b>
+   * 読み出し時に MyBatis の enum 変換が失敗し、500 になります。
+   * そのため不正な値はDBのCHECK制約で入らないようにしてあります（V5）。
    *
    * @param students 受講生一覧
    * @param studentCourses 受講生のコース情報一覧
@@ -79,7 +71,9 @@ class StudentDetailConverter {
           studentDetail.setCourseStatuses(ownCourseIds.stream()
               .map(statusByCourseId::get)
               .filter(Objects::nonNull)
-              // コースの並びと揃える。Set から取ると順番が決まらない。
+              // Set から取ると順不同になるため、コースIDの昇順に固定する。
+              // studentCourses の並び（SQLの返却順）とは一致しない。
+              // 2つの配列は courseId で突き合わせる前提であり、添字では対応しない（ADR-0035）。
               .sorted(Comparator.comparing(CourseStatus::getCourseId))
               .toList());
 

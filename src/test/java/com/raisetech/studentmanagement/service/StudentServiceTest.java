@@ -148,7 +148,7 @@ class StudentServiceTest {
 
     assertThat(actual).isEmpty();
     verify(repository, never()).searchStudentCoursesByStudentIds(any());
-    verify(converter, never()).convertStudentDetails(any(), any());
+    verify(converter, never()).convertStudentDetails(any(), any(), any());
   }
 
   // ------------------------------------------------------------------

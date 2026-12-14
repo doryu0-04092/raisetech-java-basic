@@ -76,7 +76,6 @@ classDiagram
 
     class StudentDetailConverter {
         <<package-private>>
-        +convertStudentDetails(students, courses) List~StudentDetail~
         +convertStudentDetails(students, courses, statuses) List~StudentDetail~
     }
 
