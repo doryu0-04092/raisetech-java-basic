@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った仕組みの一覧。
 
-**この表の目的は、`GlobalExceptionHandler`（526行）を上から追わずに
+**この表の目的は、`GlobalExceptionHandler`（595行）を上から追わずに
 「この例外は何番になるか」「このステータスはどこから出ているか」を引けるようにすること。**
 
 実装は `src/main/java/com/raisetech/studentmanagement/exception/GlobalExceptionHandler.java`。
@@ -12,16 +12,17 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 
 | 例外 | ステータス | ログレベル | 投げる場所 | 行 |
 |---|---|---|---|---|
-| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 112 |
-| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 178 |
-| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 144 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 196 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 220 |
-| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 241 |
-| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 267 |
-| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 312 |
-| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 304 |
-| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 318 |
+| `MethodArgumentNotValidException` | **400** | WARN | Spring（ボディの `@Valid` 違反） | 123 |
+| `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 189 |
+| `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 221 |
+| `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 155 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件） | 240 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudent`（更新0件） | 263 |
+| `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 284 |
+| `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 310 |
+| `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 355 |
+| `DataAccessResourceFailureException` / `QueryTimeoutException` | **503** | **ERROR** | DB（接続不能・タイムアウト） | 347 |
+| その他の `DataAccessException` | **500** | **ERROR** | DB（SQLの誤りなど） | 361 |
 
 > **`StudentIdMismatchException`（400）は 2026-12-12 に削除した（ADR-0021）。**
 > 更新用のリクエストクラスから `studentCourses[].studentId` を外したため、
@@ -405,9 +406,50 @@ Jacksonのメッセージ・クラス名・行番号・送った本文の断片�
 `Unrecognized token 'これはJSONではない'` が出た）。本文の断片がログに残り得る点は
 `allViolationsForLog` と同じ扱いで、レスポンス側には出さないことで担保している。
 
-**自動テストは未実装。** 依存（`spring-boot-starter-webmvc-test`）は 2026-12-12 に入ったが、
-この実測値を固定するテストは Issue #2 に残っている2件として未着手である。
-それまでこの節が唯一の記録である。
+**自動テストは 2026-12-14 に実装した（Issue #2 の残り2件）。** `StudentControllerTest` の G群で
+4パターンを固定している。レスポンスに Jackson のメッセージ・行番号・列番号・
+送った本文の断片が出ないことも併せて検証した。
+
+## 存在しないURLの404（Issue #5）
+
+**上書きしないと、他の4xxと応答の形が揃わない。**
+親クラスの `handleNoResourceFoundException` の既定実装は `handleExceptionInternal` に
+`body = null` を渡しており、その場合は `ErrorResponse` の既定 ProblemDetail が使われる
+（`ResponseEntityExceptionHandler.java:630`）。
+
+```
+上書き前
+{"detail":"No static resource nonexistent.","instance":"/nonexistent",
+ "status":404,"title":"Not Found"}
+         ↑ requestId も timestamp も無い。文言が英語で、静的リソース処理の存在を明かす
+
+上書き後（2026-12-14 実測）
+{"detail":"指定されたURLは存在しません。","instance":"/nonexistent",
+ "status":404,"title":"Not Found","requestId":"53744dd0","timestamp":"..."}
+```
+
+**メソッド名は `handleNoResourceFound` ではなく `handleNoResourceFoundException` である。**
+Issue #5 の本文は前者と書いていた。`@Override` を付けていなければ気づかずに
+既定実装が動き続けるため、名前の取り違えは静かに失敗する。
+
+### この経路だけログを出さない
+
+他の8ハンドラと違い、ここは `LOG` を呼ばない。メソッドとパスは `RequestIdFilter` の
+アクセスログが既に記録しており（ADR-0030 決定2）、重ねても運用者の行動が変わらないため
+（ADR-0027 の基準）。存在しないURLに「なぜ」は無く、アクセスログ以上の情報が出せない。
+
+### パスは文言に入れない
+
+ADR-0020 Q1 は「検証を通った値は文言に入れてよい」としているが、
+**このパスは検証を通っていない**ため対象外である。`instance` には入るが、
+そちらはパーセントエンコードされたまま（`<script>` → `%3Cscript%3E`）になる。
+
+### `../` を含むパスは Tomcat が先に弾く（Issue #5 本文の訂正）
+
+Issue #5 は `/student/../../etc/passwd` が404になると記録していたが、
+**それは MockMvc での実測値だった。** 本物の Tomcat は 400 の HTML を返し、
+アプリには届かない（2026-12-14 実測）。`X-Request-Id` も付かない。
+**MockMvc には本物の Tomcat が無いため、コネクタ層の挙動は観測できない。**
 
 ## この表の更新ルール
 
