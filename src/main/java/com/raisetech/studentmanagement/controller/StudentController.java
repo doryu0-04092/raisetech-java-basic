@@ -1,14 +1,18 @@
 package com.raisetech.studentmanagement.controller;
 
+import com.raisetech.studentmanagement.controller.request.CourseStatusUpdateRequest;
+import com.raisetech.studentmanagement.controller.request.StudentCourseCreateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentCourseUpdateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentDetailCreateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentSearchCondition;
 import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
 import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import java.net.URI;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,12 +29,17 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>URLはリソースを指し、操作はHTTPメソッドで表します（ADR-0022）。
  *
  * <pre>
- * GET    /students                              検索（条件無しなら全件）
- * GET    /students/{id}                         1件取得
- * POST   /students                              登録
- * PATCH  /students/{id}                         受講生自身の項目を更新
- * PATCH  /students/{id}/courses/{courseId}      コース1件を更新
+ * GET    /students                                 検索（条件無しなら全件）
+ * GET    /students/{id}                            1件取得
+ * POST   /students                                 登録                            201
+ * PATCH  /students/{id}                            受講生自身の項目を更新
+ * POST   /students/{id}/courses                    コースを1件追加                 201
+ * PATCH  /students/{id}/courses/{courseId}         コース1件を更新（コース名）
+ * PATCH  /students/{id}/courses/{courseId}/status  コース1件の受講状態を更新
  * </pre>
+ *
+ * <p>POST は 201 を返し、{@code Location} に受講生詳細のURL
+ * （{@code /students/{id}}）を入れます（ADR-0037）。それ以外は 200 です。
  *
  * <p>入力検証は {@code controller.request} 配下のリクエストクラスが行います。
  * ここは変換と委譲だけを行います（ADR-0021）。
@@ -91,8 +100,10 @@ public class StudentController {
    * （ADR-0020 Q9・Q11。更新経路の必須は ADR-0022 で外れましたが、登録では維持します）。
    *
    * <p>サーバーが決める6項目は {@link StudentDetailCreateRequest} にフィールドが
-   * 無いため、送られても値の入る場所がありません。400ではなく200で無視されます
+   * 無いため、送られても値の入る場所がありません。400ではなく201で無視されます
    * （ADR-0021。ADR-0020 Q7・Q22）。
+   *
+   * <p>201 と {@code Location} を返します（ADR-0037）。
    *
    * @param request 受講生詳細の登録内容
    * @return 登録した受講生詳細（採番したIDを含む）
@@ -102,7 +113,8 @@ public class StudentController {
       @Valid @RequestBody StudentDetailCreateRequest request) {
     StudentDetail responseStudentDetail = service.registerStudent(request.toStudentDetail());
 
-    return ResponseEntity.ok(responseStudentDetail);
+    return ResponseEntity.created(studentLocation(responseStudentDetail.getStudent().getId()))
+        .body(responseStudentDetail);
   }
 
   /**
@@ -151,6 +163,81 @@ public class StudentController {
           message = "コースIDの形式が正しくありません") String courseId,
       @Valid @RequestBody StudentCourseUpdateRequest request) {
     service.updateStudentCourse(request.toStudentCourse(courseId, id));
+
+    return ResponseEntity.ok("更新処理が成功しました。");
+  }
+
+  /**
+   * コースの追加です。既にいる受講生に、あとからコースを1件足します。
+   *
+   * <p>受講期間はサーバーが当日と1年後を入れ、状態は「仮登録」で作ります
+   * （ADR-0020 Q15・ADR-0035）。ボディで送れるのはコース名だけです。
+   *
+   * <p>受講生がいない場合と削除済みの場合は、どちらも404です（ADR-0020 Q2・Q19）。
+   *
+   * <p><b>返すのは作ったコースだけで、受講状態は含めません。</b>
+   * 新しく作られたコースの状態は必ず「仮登録」と決まっているためです（ADR-0035）。
+   *
+   * <p>201 と {@code Location} を返します。{@code Location} が指すのは
+   * 作ったコースではなく、持ち主の受講生詳細です。コース1件を単体で返すGETが
+   * 無いためです（ADR-0037）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param request コース情報の登録内容
+   * @return 登録したコース情報（採番したIDと受講期間を含む）
+   */
+  @PostMapping("/{id}/courses")
+  public ResponseEntity<StudentCourse> addStudentCourse(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @Valid @RequestBody StudentCourseCreateRequest request) {
+    StudentCourse registered = service.addStudentCourse(id, request.toStudentCourse());
+
+    // DBから読んだ受講生のIDを使う。パス変数そのままではなく、
+    // 実際に紐付いた値を返すため（StudentService#addStudentCourse が設定する）。
+    return ResponseEntity.created(studentLocation(registered.getStudentId())).body(registered);
+  }
+
+  /**
+   * 受講生詳細を取得するURLを組み立てます。
+   *
+   * <p>相対パスで固定しています。リクエストのURLから絶対URLを組み立てると、
+   * リバースプロキシ配下で {@code Host} ヘッダーを信用することになるためです（ADR-0037）。
+   *
+   * @param studentId 受講生ID。サーバーが採番したか、DBから読んだ値であること
+   * @return {@code /students/{studentId}}
+   */
+  private static URI studentLocation(String studentId) {
+    return URI.create("/students/" + studentId);
+  }
+
+  /**
+   * コースの受講状態の更新です。
+   *
+   * <p>どの状態からどの状態へも移れます。同じ状態への更新も通り、何度送っても
+   * 同じ結果になります（ADR-0035）。4つの状態以外の値は400です。
+   *
+   * <p>コース名の更新と別のURLにしているのは、使う場面が違うためです。
+   * コース名を直すのは入力の訂正で、状態を変えるのは業務上の進行です。
+   * 同じ {@code PATCH} に混ぜると、どちらの意図で呼ばれたのかが分からなくなります
+   * （ADR-0034）。
+   *
+   * <p>受講生がいない場合と、そのコースがその受講生のものとして存在しない場合は
+   * どちらも404です（ADR-0020 Q8・Q10・Q19）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param courseId コースID。UUID形式であることを検証します
+   * @param request 受講状態の更新内容
+   * @return 実行結果
+   */
+  @PatchMapping("/{id}/courses/{courseId}/status")
+  public ResponseEntity<String> updateCourseStatus(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "コースIDの形式が正しくありません") String courseId,
+      @Valid @RequestBody CourseStatusUpdateRequest request) {
+    service.updateCourseStatus(id, courseId, request.getStatus());
 
     return ResponseEntity.ok("更新処理が成功しました。");
   }

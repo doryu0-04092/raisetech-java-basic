@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.controller.request;
 
 import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -24,7 +25,8 @@ import lombok.Setter;
  *   <li>部分一致 — {@code name} / {@code kanaName} / {@code nickname} /
  *       {@code email} / {@code area} / {@code remark} / {@code courseName}</li>
  *   <li>範囲（両端を含む） — {@code ageFrom} / {@code ageTo}</li>
- *   <li>完全一致 — {@code id} / {@code gender} / {@code isDeleted} / {@code studentId}</li>
+ *   <li>完全一致 — {@code id} / {@code gender} / {@code isDeleted} /
+ *       {@code studentId} / {@code status}</li>
  * </ul>
  *
  * <p>文字数の上限は登録・更新と揃えています。上限を超えた値はどの行にも一致しないため
@@ -80,6 +82,17 @@ public class StudentSearchCondition {
   private String studentId;
 
   /**
+   * 受講状態。完全一致で絞ります（ADR-0033 の積み残し）。
+   *
+   * <p><b>4つの状態以外を送ると400になります。</b> 変換は Spring が行い、
+   * 失敗は項目エラーとして {@code MethodArgumentNotValidException} に入ります。
+   * 文言は固定で、送られた値は入りません（ADR-0033）。
+   *
+   * <p>空文字は Spring が null に直すため、{@code ?status=} は「指定無し」です。
+   */
+  private CourseStatusValue status;
+
+  /**
    * 年齢の範囲が逆でないことを検査します。
    *
    * <p>0件を返すと「該当者がいない」のか「条件が逆」なのか区別がつかないため、
@@ -125,6 +138,8 @@ public class StudentSearchCondition {
     normalized.setIsDeleted(isDeleted);
     normalized.setCourseName(blankToNull(courseName));
     normalized.setStudentId(blankToNull(studentId));
+    // enum なので空文字は届かない。Spring が変換の時点で null にしている。
+    normalized.setStatus(status);
 
     return normalized;
   }

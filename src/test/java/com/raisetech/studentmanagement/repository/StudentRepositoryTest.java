@@ -805,4 +805,130 @@ class StudentRepositoryTest {
     assertThatThrownBy(() -> sut.registerCourseStatus(orphan))
         .isInstanceOf(DataIntegrityViolationException.class);
   }
+
+  // ===== 受講状態での絞り込み（Issue #20）=====
+  //
+  // data.sql は4つの状態を1件ずつ割り当ててある。
+  //   C01（山田太郎のJavaコース）受講中 / C02（山田太郎のAWSコース）仮登録
+  //   C03（鈴木花子）本登録 / C04（佐藤次郎）受講終了 / C05（削除済みの小林）受講中
+
+  @Test
+  void 受講状態で完全一致に絞れること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStatus(CourseStatusValue.本登録);
+
+    assertThat(searchNames(criteria)).containsExactly("鈴木花子");
+  }
+
+  // 削除済みの小林削除も「受講中」のコースを持つが、受講生側の条件で落ちる。
+  @Test
+  void 受講状態で絞っても削除済みは返らないこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStatus(CourseStatusValue.受講中);
+
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  @Test
+  void 受講状態と他の条件がANDになること() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStatus(CourseStatusValue.受講中);
+    criteria.setArea("大阪");
+
+    // 山田太郎は受講中だが東京。佐藤次郎は大阪だが受講終了。
+    assertThat(searchNames(criteria)).isEmpty();
+  }
+
+  // 状態の JOIN を足したあとも DISTINCT が効いていること。
+  // data.sql には「同じ状態のコースを2件持つ受講生」が居ないため、
+  // このテストの中で作る（テスト終了時にロールバックされる）。
+  @Test
+  void 同じ状態のコースを2件持つ受講生が重複しないこと() {
+    sut.registerStudentCourse(newCourse(NEW_COURSE_ID, FULL_ID, "Pythonコース"));
+    CourseStatus extra = new CourseStatus();
+    extra.setId("33333333-3333-3333-3333-333333339001");
+    extra.setCourseId(NEW_COURSE_ID);
+    extra.setStatus(CourseStatusValue.受講中);
+    extra.setUpdatedAt(LocalDateTime.now());
+    sut.registerCourseStatus(extra);
+
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStatus(CourseStatusValue.受講中);
+
+    // 山田太郎は C01 と Pythonコースの2件が「受講中」になる。
+    // DISTINCT を外すと2行返る。
+    assertThat(searchNames(criteria)).containsExactly("山田太郎");
+  }
+
+  // 状態で絞るときは students_courses も JOIN される。
+  // isCourseConditionPresent() が status を含まないと sc が居ないままになり、
+  // 「cst.course_id = sc.id」が解決できずSQLが落ちる。
+  @Test
+  void 受講状態だけを指定してもSQLが組み立つこと() {
+    StudentSearchCriteria criteria = emptyCriteria();
+    criteria.setStatus(CourseStatusValue.受講終了);
+
+    assertThat(searchNames(criteria)).containsExactly("佐藤次郎");
+  }
+
+  // ===== 受講状態の更新（Issue #19）=====
+
+  @Test
+  void 受講状態を更新できること() {
+    LocalDateTime updatedAt = LocalDateTime.of(2027, 3, 1, 12, 0);
+
+    int count = sut.updateCourseStatus(COURSE_OF_FULL, FULL_ID,
+        CourseStatusValue.受講終了, updatedAt);
+
+    List<CourseStatus> actual = sut.searchCourseStatusesByCourseIds(List.of(COURSE_OF_FULL));
+    assertAll(
+        () -> assertThat(count).isEqualTo(1),
+        () -> assertThat(actual).hasSize(1),
+        () -> assertThat(actual.get(0).getStatus()).isEqualTo(CourseStatusValue.受講終了),
+        () -> assertThat(actual.get(0).getUpdatedAt()).isEqualTo(updatedAt));
+  }
+
+  // 同じ状態への更新も1件。updated_at が変わるため0件にならない（ADR-0035）。
+  @Test
+  void 同じ受講状態への更新も1件になること() {
+    // C01 は既に「受講中」
+    int count = sut.updateCourseStatus(COURSE_OF_FULL, FULL_ID,
+        CourseStatusValue.受講中, LocalDateTime.of(2027, 3, 1, 12, 0));
+
+    assertThat(count).isEqualTo(1);
+  }
+
+  // 他人のコースIDを送っても書き換わらない。副問い合わせが所有者を確かめている。
+  // これが無いと、コースIDさえ知っていれば他人の状態を変えられる（ADR-0020 Q8）。
+  @Test
+  void 他人のコースの受講状態は更新できないこと() {
+    // C03 は鈴木花子のコース。山田太郎のIDで送る。
+    int count = sut.updateCourseStatus("22222222-2222-2222-2222-222222220003", FULL_ID,
+        CourseStatusValue.受講終了, LocalDateTime.now());
+
+    List<CourseStatus> untouched = sut.searchCourseStatusesByCourseIds(
+        List.of("22222222-2222-2222-2222-222222220003"));
+    assertAll(
+        () -> assertThat(count).isZero(),
+        () -> assertThat(untouched.get(0).getStatus()).isEqualTo(CourseStatusValue.本登録));
+  }
+
+  @Test
+  void 存在しないコースの受講状態は更新できないこと() {
+    int count = sut.updateCourseStatus(MISSING_ID, FULL_ID,
+        CourseStatusValue.受講終了, LocalDateTime.now());
+
+    assertThat(count).isZero();
+  }
+
+  // 状態の行が無いコースも0件になる。SQLを直接叩いた場合にだけ起こる状態。
+  @Test
+  void 状態の行が無いコースの更新は0件になること() {
+    sut.registerStudentCourse(newCourse(NEW_COURSE_ID, FULL_ID, "Pythonコース"));
+
+    int count = sut.updateCourseStatus(NEW_COURSE_ID, FULL_ID,
+        CourseStatusValue.受講中, LocalDateTime.now());
+
+    assertThat(count).isZero();
+  }
 }

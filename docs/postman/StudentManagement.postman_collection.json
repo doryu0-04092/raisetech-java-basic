@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "b2c7e41a-9d55-4e18-9c33-5a1f0e7d2a11",
-    "name": "受講生管理システム (検索対応)",
-    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n\n【コードとの対応】\n  GET   /students[?条件]                     → StudentController#getStudentList（ADR-0033）\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent\n  PATCH /students/{id}                      → StudentController#updateStudent\n  PATCH /students/{id}/courses/{courseId}   → StudentController#updateStudentCourse\n\nこのファイルは自動生成ではなく、コードから手で同期している。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
+    "name": "受講生管理システム (受講状態対応)",
+    "description": "ADR-0022 でURLをリソースベースに変えた後のエンドポイント一式。\n受講状態（ADR-0035・ADR-0036）まで反映してある。\n\n【コードとの対応】\n  GET   /students[?条件]                     → StudentController#getStudentList（ADR-0033）\n  GET   /students/{id}                      → StudentController#getStudent\n  POST  /students                           → StudentController#registerStudent（201）\n  PATCH /students/{id}                      → StudentController#updateStudent\n  POST  /students/{id}/courses                     → StudentController#addStudentCourse（ADR-0036・201）\n  PATCH /students/{id}/courses/{courseId}          → StudentController#updateStudentCourse\n  PATCH /students/{id}/courses/{courseId}/status   → StudentController#updateCourseStatus（ADR-0036）\n\n【POST のステータス】\n  2本の POST は 201 を返し、Location に受講生詳細のURL（/students/{id}）が入る（ADR-0037）。\n  コース追加の Location も受講生詳細を指す。コース1件を単体で返すGETが無いため。\n  それ以外は 200。\n\nこのファイルは自動生成ではなく、コードから手で同期している。\n同じディレクトリの build-collection.js は ADR-0022 より前の内容で止まっている。\n実行するとこのファイルを古い内容で上書きするため、使ってはいけない。\nコントローラーのURL・HTTPメソッド・JSONの形を変えたら、\n同じコミットでこのファイルも直すこと。\n\n【ADR-0022 でのボディの変化】\n  更新のボディから student という箱と studentCourses が消えた。\n  受講生IDはURLのパスで渡す。コースは1件ずつ別のエンドポイントで直す。\n\n  変更前: POST /updateStudent  { \"student\": {...}, \"studentCourses\": [...] }\n  変更後: PATCH /students/{id} { \"name\": ..., \"email\": ... }\n\n【画面について】\n  templates/ の3ファイルはどこからも呼ばれていない（ADR-0007 段階1）。\n  動作確認の手段はこのコレクションだけである。",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -189,7 +189,31 @@
       }
     },
     {
-      "name": "08 検索 型変換エラー (GET /students?ageFrom=abc) → 400",
+      "name": "08 検索 受講状態で絞る (GET /students?status=)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?status=仮登録",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "仮登録"
+            }
+          ]
+        },
+        "description": "期待: 200。受講状態が「仮登録」のコースを持つ受講生だけが返る。\n\n一致は完全一致。「受講」では絞れない（ADR-0036）。\n取りうる値は 仮登録 / 本登録 / 受講中 / 受講終了 の4つ。\n\n状態で絞っても、その受講生のコースは全部返る。\nコース名で絞ったときと同じ扱い（ADR-0033）。\n\n他の条件と組み合わせたら AND になる（?status=仮登録&area=大阪）。"
+      },
+      "response": []
+    },
+    {
+      "name": "09 検索 型変換エラー (GET /students?ageFrom=abc) → 400",
       "request": {
         "method": "GET",
         "header": [],
@@ -212,7 +236,7 @@
       }
     },
     {
-      "name": "09 受講生単一検索 (GET /students/{id})",
+      "name": "10 受講生単一検索 (GET /students/{id})",
       "request": {
         "method": "GET",
         "header": [],
@@ -231,7 +255,7 @@
       "response": []
     },
     {
-      "name": "10 受講生登録 (POST /students)",
+      "name": "11 受講生登録 (POST /students)",
       "request": {
         "method": "POST",
         "header": [
@@ -258,12 +282,12 @@
             }
           }
         },
-        "description": "期待: 200。採番したIDを含む登録結果が返る。\n\n登録では受講生とコースを1回で作るため、student という箱と\nstudentCourses がそのまま残っている。コースは1件以上必須（ADR-0020 Q9・Q11）。\n\nid・studentId・受講期間はサーバーが決めるため、送っても入る場所が無い。\n400ではなく200で無視される（ADR-0020 Q7・Q22）。\n\n2回目以降はメールアドレスの重複で409になる。"
+        "description": "期待: 201。採番したIDを含む登録結果が返る。\n\nレスポンスヘッダーの Location に /students/{採番したID} が入る（ADR-0037）。\nそのURLをそのまま GET すれば、登録した受講生詳細が取れる。\n\n登録では受講生とコースを1回で作るため、student という箱と\nstudentCourses がそのまま残っている。コースは1件以上必須（ADR-0020 Q9・Q11）。\nstudentCourses に [null] を入れると400になる（空の要素は指定できない）。\n\nid・studentId・受講期間はサーバーが決めるため、送っても入る場所が無い。\n400ではなく201で無視される（ADR-0020 Q7・Q22）。\n\n2回目以降はメールアドレスの重複で409になる。"
       },
       "response": []
     },
     {
-      "name": "11 受講生更新 (PATCH /students/{id})",
+      "name": "12 受講生更新 (PATCH /students/{id})",
       "request": {
         "method": "PATCH",
         "header": [
@@ -296,7 +320,41 @@
       "response": []
     },
     {
-      "name": "12 コース更新 (PATCH /students/{id}/courses/{courseId})",
+      "name": "13 コース追加 (POST /students/{id}/courses)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}/courses",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}",
+            "courses"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"courseName\": \"AWSコース\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 201。登録したコース情報が返る（採番したIDと受講期間を含む）。\n\nレスポンスヘッダーの Location に /students/{受講生ID} が入る（ADR-0037）。\n指すのは作ったコースではなく、持ち主の受講生詳細である。\nコース1件を単体で返すGETが無いため、作ったコース自身のURLは書けない。\n\n2件目以降のコースを足すための口（ADR-0036）。\n受講期間はサーバーが当日と1年後を入れる（ADR-0020 Q15）。\n送れるのはコース名だけで、id / studentId / startDate / endDate を\n書いても無視される（フィールドが無いため値の入る場所がない）。\n\n受講状態は「仮登録」で作られる。レスポンスには含めない。\n新しいコースの状態は必ず「仮登録」と決まっているため（ADR-0035）。\n\n受講生が存在しない場合と削除済みの場合は、どちらも404。\n\n【未対応】同じコース名を2回登録できる（ADR-0020 Q12 で未決）。"
+      },
+      "response": []
+    },
+    {
+      "name": "14 コース更新 (PATCH /students/{id}/courses/{courseId})",
       "request": {
         "method": "PATCH",
         "header": [
@@ -331,7 +389,43 @@
       "response": []
     },
     {
-      "name": "13 存在しないIDで単一検索 → 404",
+      "name": "15 受講状態の更新 (PATCH /students/{id}/courses/{courseId}/status)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}/courses/{{courseId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}",
+            "courses",
+            "{{courseId}}",
+            "status"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"受講中\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 200「更新処理が成功しました。」\n\nどの状態からどの状態へも移れる。順番は縛らない（ADR-0035）。\n「仮登録 → 受講終了」も通る。\n\n同じ状態への更新も通る。何度送っても同じ結果になる。\nupdated_at が毎回変わるため0件にならない。\n\nコース名の更新と別のURLにしている理由は ADR-0036。\nコース名を直すのは入力の訂正、状態を変えるのは業務上の進行で、\n使う場面が違う。同じ PATCH に混ぜると意図が分からなくなる。\n\n他人のコースIDを送っても書き換わらない。SQLの副問い合わせが\n所有者を確かめている（ADR-0020 Q8 と同じ穴を塞いでいる）。\n他人のコースも存在しないコースも、どちらも同じ404・同じ文言になる。"
+      },
+      "response": []
+    },
+    {
+      "name": "16 存在しないIDで単一検索 → 404",
       "request": {
         "method": "GET",
         "header": [],
@@ -350,7 +444,7 @@
       "response": []
     },
     {
-      "name": "14 UUID形式でないIDで単一検索 → 400",
+      "name": "17 UUID形式でないIDで単一検索 → 400",
       "request": {
         "method": "GET",
         "header": [],
@@ -369,7 +463,7 @@
       "response": []
     },
     {
-      "name": "15 存在しないURL → 404",
+      "name": "18 存在しないURL → 404",
       "request": {
         "method": "GET",
         "header": [],
@@ -387,7 +481,7 @@
       "response": []
     },
     {
-      "name": "16 旧URL (GET /studentList) → 404",
+      "name": "19 旧URL (GET /studentList) → 404",
       "request": {
         "method": "GET",
         "header": [],
@@ -405,7 +499,7 @@
       "response": []
     },
     {
-      "name": "17 壊れたJSONで登録 → 400",
+      "name": "20 壊れたJSONで登録 → 400",
       "request": {
         "method": "POST",
         "header": [
@@ -437,7 +531,7 @@
       "response": []
     },
     {
-      "name": "18 更新をフォーム形式で送る → 415",
+      "name": "21 更新をフォーム形式で送る → 415",
       "request": {
         "method": "PATCH",
         "header": [
@@ -466,6 +560,66 @@
           ]
         },
         "description": "期待: 415 Unsupported Media Type\n\n@RequestBody は JSON しか受け取らない。\nHTMLの <form> からの送信が通らないことの確認でもある。\n画面を作り直す際は fetch で JSON を送ることになる（ADR-0007 段階2）。"
+      },
+      "response": []
+    },
+    {
+      "name": "22 検索 受講状態が4つ以外 (GET /students?status=) → 400",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/students?status=でたらめ",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students"
+          ],
+          "query": [
+            {
+              "key": "status",
+              "value": "でたらめ"
+            }
+          ]
+        },
+        "description": "期待: 400「検索条件の値の形式が正しくありません。」\n\n送った値はレスポンスに出ない。取りうる値の一覧も出さない。\nSpring の既定の文言には受け取った値がそのまま入るため、\nGlobalExceptionHandler が固定の文言に差し替えている（ADR-0033）。\n\nログには出るが、改行は forLog が落としている。"
+      },
+      "response": []
+    },
+    {
+      "name": "23 受講状態に4つ以外の値 → 400",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/students/{{studentId}}/courses/{{courseId}}/status",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "students",
+            "{{studentId}}",
+            "courses",
+            "{{courseId}}",
+            "status"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"でたらめ\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "期待: 400「リクエストボディの形式が正しくありません。」\n\n送った値はレスポンスに出ない。取りうる値の一覧も出さない。\nJackson の既定の変換に任せると、例外メッセージに受け取った値と\n取りうる値の一覧がそのまま入る。CourseStatusValue#from が\n値を含まない例外に差し替えている（ADR-0020 Q1）。"
       },
       "response": []
     }

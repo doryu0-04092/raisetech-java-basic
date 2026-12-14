@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -20,6 +21,7 @@ import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -571,5 +573,123 @@ class StudentServiceTest {
 
     assertThat(actual.getCourseStatuses()).isEmpty();
     verify(repository, never()).searchCourseStatusesByCourseIds(any());
+  }
+
+  // ===== コースの追加（Issue #18）=====
+
+  @Test
+  void コース追加_受講生がいなければ404で何も書き込まないこと() {
+    when(repository.searchStudent("id-1")).thenReturn(null);
+
+    assertThrows(StudentNotFoundException.class,
+        () -> sut.addStudentCourse("id-1", new StudentCourse()));
+
+    verify(repository, never()).registerStudentCourse(any());
+    verify(repository, never()).registerCourseStatus(any());
+  }
+
+  // 受講生の生存確認を先に行うことが守られているか。
+  // 削除済みの受講生は searchStudent が null を返すため、ここで止まる（ADR-0020 Q19）。
+  @Test
+  void コース追加_サーバーが決める4項目を設定すること() {
+    Student student = new Student();
+    student.setId("id-1");
+    when(repository.searchStudent("id-1")).thenReturn(student);
+
+    StudentCourse request = new StudentCourse();
+    request.setCourseName("AWSコース");
+
+    StudentCourse actual = sut.addStudentCourse("id-1", request);
+
+    verify(repository).registerStudentCourse(courseCaptor.capture());
+    StudentCourse saved = courseCaptor.getValue();
+    LocalDate today = LocalDate.now();
+    assertAll(
+        () -> assertThat(saved.getId()).isNotNull(),
+        () -> assertThat(saved.getStudentId()).isEqualTo("id-1"),
+        () -> assertThat(saved.getStartDate()).isEqualTo(today),
+        () -> assertThat(saved.getEndDate()).isEqualTo(today.plusYears(1)),
+        () -> assertThat(saved.getCourseName()).isEqualTo("AWSコース"),
+        // 返すのは登録したものそのもの。採番したIDを呼び出し側が受け取れる。
+        () -> assertThat(actual).isSameAs(request));
+  }
+
+  // コースだけ作って状態を作らない経路を残さない（ADR-0035）。
+  @Test
+  void コース追加_状態を仮登録で同時に作ること() {
+    Student student = new Student();
+    student.setId("id-1");
+    when(repository.searchStudent("id-1")).thenReturn(student);
+
+    StudentCourse request = new StudentCourse();
+    request.setCourseName("AWSコース");
+
+    sut.addStudentCourse("id-1", request);
+
+    verify(repository).registerCourseStatus(statusCaptor.capture());
+    CourseStatus saved = statusCaptor.getValue();
+    assertAll(
+        () -> assertThat(saved.getId()).isNotNull(),
+        () -> assertThat(saved.getCourseId()).isEqualTo(request.getId()),
+        () -> assertThat(saved.getStatus()).isEqualTo(CourseStatusValue.仮登録),
+        () -> assertThat(saved.getUpdatedAt()).isNotNull());
+  }
+
+  // ===== 受講状態の更新（Issue #19）=====
+
+  @Test
+  void 状態更新_受講生がいなければ404で更新しないこと() {
+    when(repository.searchStudent("id-1")).thenReturn(null);
+
+    assertThrows(StudentNotFoundException.class,
+        () -> sut.updateCourseStatus("id-1", "course-1", CourseStatusValue.受講中));
+
+    verify(repository, never()).updateCourseStatus(anyString(), anyString(), any(), any());
+  }
+
+  // 他人のコースと存在しないコースはどちらも0件。区別せず404にする（ADR-0020 Q8・Q10）。
+  @Test
+  void 状態更新_更新が0件なら404になること() {
+    when(repository.searchStudent("id-1")).thenReturn(new Student());
+    when(repository.updateCourseStatus(anyString(), anyString(), any(), any())).thenReturn(0);
+
+    assertThrows(StudentCourseNotFoundException.class,
+        () -> sut.updateCourseStatus("id-1", "course-1", CourseStatusValue.受講中));
+  }
+
+  @Test
+  void 状態更新_受け取った値をそのままリポジトリに渡すこと() {
+    ArgumentCaptor<String> courseIdCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<String> studentIdCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<CourseStatusValue> valueCaptor =
+        ArgumentCaptor.forClass(CourseStatusValue.class);
+    ArgumentCaptor<LocalDateTime> updatedAtCaptor =
+        ArgumentCaptor.forClass(LocalDateTime.class);
+
+    when(repository.searchStudent("id-1")).thenReturn(new Student());
+    when(repository.updateCourseStatus(anyString(), anyString(), any(), any())).thenReturn(1);
+
+    sut.updateCourseStatus("id-1", "course-1", CourseStatusValue.受講終了);
+
+    verify(repository).updateCourseStatus(courseIdCaptor.capture(), studentIdCaptor.capture(),
+        valueCaptor.capture(), updatedAtCaptor.capture());
+    assertAll(
+        () -> assertThat(courseIdCaptor.getValue()).isEqualTo("course-1"),
+        // 受講生IDはURLのパスの値。クライアントのボディから来た値ではない。
+        () -> assertThat(studentIdCaptor.getValue()).isEqualTo("id-1"),
+        () -> assertThat(valueCaptor.getValue()).isEqualTo(CourseStatusValue.受講終了),
+        // updated_at はサーバーが入れる。クライアントは送れない。
+        () -> assertThat(updatedAtCaptor.getValue()).isNotNull());
+  }
+
+  // 同じ状態への更新も通る。updated_at が変わるため0件にならない（ADR-0035）。
+  @Test
+  void 状態更新_同じ状態への更新も例外にならないこと() {
+    when(repository.searchStudent("id-1")).thenReturn(new Student());
+    when(repository.updateCourseStatus(anyString(), anyString(), any(), any())).thenReturn(1);
+
+    sut.updateCourseStatus("id-1", "course-1", CourseStatusValue.仮登録);
+
+    verify(repository).updateCourseStatus(anyString(), anyString(), any(), any());
   }
 }

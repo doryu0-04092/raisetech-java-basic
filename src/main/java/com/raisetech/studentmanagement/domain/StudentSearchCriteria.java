@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.domain;
 
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -60,10 +61,15 @@ public class StudentSearchCriteria {
   /** 完全一致。{@code students_courses} 側の条件。 */
   private String studentId;
 
+  /** 完全一致。{@code course_statuses} 側の条件（ADR-0033 の積み残し）。 */
+  private CourseStatusValue status;
+
   /**
    * コース側の条件が指定されているかを返します。
    *
    * <p>SQLが {@code students_courses} と {@code JOIN} する必要があるかの判定に使います。
+   * {@code status} もここに含めます。{@code course_statuses} は受講生IDを持たず、
+   * {@code students_courses} を経由しないと受講生に辿り着けないためです。
    * 不要な {@code JOIN} を避けるためで、付けたままでも結果は同じです
    * （{@code DISTINCT} があるため）。
    *
@@ -71,9 +77,9 @@ public class StudentSearchCriteria {
    * JavaBeans のプロパティとして参照するため、{@code hasCourseCondition()} では
    * 「getter が無い」という例外で落ちます（実測）。
    *
-   * @return コース名または受講生IDが指定されていれば true
+   * @return コース名・受講生ID・受講状態のいずれかが指定されていれば true
    */
   public boolean isCourseConditionPresent() {
-    return courseName != null || studentId != null;
+    return courseName != null || studentId != null || status != null;
   }
 }

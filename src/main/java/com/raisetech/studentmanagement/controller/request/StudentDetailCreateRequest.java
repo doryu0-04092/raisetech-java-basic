@@ -38,9 +38,17 @@ public class StudentDetailCreateRequest {
   private StudentCreateRequest student;
 
   // @NotEmpty は null と空配列の両方を弾く（ADR-0020 Q11）。
+  //
+  // 【要素側の @NotNull が要る理由】
+  //   studentCourses: [null] は「要素が1つある」ため @NotEmpty を通る。
+  //   @Valid は要素へ降りるが、null の要素には検査する制約が無いので素通りする。
+  //   結果、違反0件のまま toStudentDetail に届き、
+  //   StudentCourseCreateRequest::toStudentCourse が NullPointerException で落ちて500になる。
+  //   型引数に付ける @NotNull（コンテナ要素制約）が、これを400に変える。
   @NotEmpty(message = "コース情報は1件以上必要です")
   @Valid
-  private List<StudentCourseCreateRequest> studentCourses;
+  private List<@NotNull(message = "コース情報に空の要素は指定できません")
+      StudentCourseCreateRequest> studentCourses;
 
   /**
    * 自分の値から {@link StudentDetail} を組み立てて返します。

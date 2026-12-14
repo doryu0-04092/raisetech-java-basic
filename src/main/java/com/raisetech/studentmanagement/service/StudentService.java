@@ -288,4 +288,71 @@ public class StudentService {
       throw new DuplicateEmailException(email);
     }
   }
+
+  /**
+   * 受講生にコースを1件追加します。
+   *
+   * <p>登録時と同じく、受講期間はサーバーが当日と1年後を入れ、状態は「仮登録」で
+   * 作ります（ADR-0035）。<b>コースと状態は同じトランザクションで作ります。</b>
+   * 状態を持たないコースを残さないためです。
+   *
+   * <p><b>受講生の生存確認を先に行います。</b> コースの登録SQLは
+   * {@code students_courses} しか見ないため、削除済みの受講生にもコースを
+   * 足せてしまいます（{@link #updateStudentCourse} と同じ理由。ADR-0020 Q19）。
+   *
+   * <p>同じコース名を2回追加できてしまう点は未決のまま残しています
+   * （ADR-0020 Q12）。このメソッドでは防ぎません。
+   *
+   * @param studentId 受講生ID。URLのパスで受け取った値
+   * @param studentCourse コース情報。{@code courseName} だけが入っていること
+   * @return 登録したコース情報（採番したIDと受講期間を含む）
+   * @throws StudentNotFoundException 受講生がいない場合（削除済みを含む）
+   */
+  @Transactional
+  public StudentCourse addStudentCourse(String studentId, StudentCourse studentCourse) {
+    Student student = repository.searchStudent(studentId);
+    if (student == null) {
+      throw new StudentNotFoundException(studentId);
+    }
+
+    initStudentCourse(studentCourse, student, LocalDate.now());
+    repository.registerStudentCourse(studentCourse);
+    registerInitialCourseStatus(studentCourse, LocalDateTime.now());
+
+    return studentCourse;
+  }
+
+  /**
+   * コースの受講状態を更新します。
+   *
+   * <p>どの状態からどの状態へも移れます。同じ状態への更新も通ります（ADR-0035）。
+   * {@code updated_at} は毎回現在時刻で上書きするため、同じ状態を何度送っても
+   * 0件にはならず、結果は同じになります。
+   *
+   * <p><b>確認の順序は {@link #updateStudentCourse} と同じです。</b>
+   * <ol>
+   *   <li>受講生がいなければ404（削除済みを含む。ADR-0020 Q19）</li>
+   *   <li>更新が0件なら404（他人のコース・存在しないコース。ADR-0020 Q8・Q10）</li>
+   * </ol>
+   * 2つを区別して返さないのは、「そのコースは存在するが他人のものだ」を
+   * 伝えないためです。
+   *
+   * @param studentId 受講生ID。URLのパスで受け取った値
+   * @param courseId コースID。URLのパスで受け取った値
+   * @param status 新しい受講状態
+   * @throws StudentNotFoundException 受講生がいない場合（削除済みを含む）
+   * @throws StudentCourseNotFoundException そのコースがその受講生のものとして
+   *     存在しない場合
+   */
+  @Transactional
+  public void updateCourseStatus(String studentId, String courseId,
+      CourseStatusValue status) {
+    if (repository.searchStudent(studentId) == null) {
+      throw new StudentNotFoundException(studentId);
+    }
+
+    if (repository.updateCourseStatus(courseId, studentId, status, LocalDateTime.now()) == 0) {
+      throw new StudentCourseNotFoundException(courseId, studentId);
+    }
+  }
 }
