@@ -8,7 +8,7 @@ import lombok.Setter;
 
 /**
  * 受講生コース情報の登録リクエストです。
- * {@code POST /registerStudent} のボディに含まれる配列の1要素に対応します。
+ * {@code POST /students} のボディに含まれる配列の1要素に対応します。
  *
  * <p><b>{@code courseName} 以外のフィールドを足してはいけません。</b>
  * {@code id} と {@code studentId} はサーバーが採番・設定し、受講期間は
