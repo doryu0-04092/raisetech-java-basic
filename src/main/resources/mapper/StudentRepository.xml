@@ -23,9 +23,13 @@
 
        ■ DISTINCT が要る理由
 
-       コース側の条件で JOIN すると、1受講生が複数コースを持つため
-       同じ受講生が複数行返る。外すと重複した StudentDetail が組み上がる。
+       コース側の条件（courseName / studentId / status）で JOIN すると、
+       1受講生が複数コースを持つため同じ受講生が複数行返る。
+       外すと重複した StudentDetail が組み上がる。
        s.* は students の全列なので、DISTINCT は受講生単位で効く。
+
+       状態で絞るときは course_statuses も JOIN するため、
+       「同じ状態のコースを2件持つ受講生」でも重複が起きる。
 
        ■ LIKE の値は #{} でバインドする
 
@@ -38,6 +42,11 @@
     FROM students s
     <if test="courseConditionPresent">
       JOIN students_courses sc ON sc.student_id = s.id
+    </if>
+    <!-- 受講状態で絞るときだけ course_statuses も JOIN する。
+         sc が必ず居ることは isCourseConditionPresent() が status を含むことで保証される。 -->
+    <if test="status != null">
+      JOIN course_statuses cst ON cst.course_id = sc.id
     </if>
     <where>
       <choose>
@@ -60,6 +69,7 @@
       <if test="remark != null">AND s.remark LIKE CONCAT('%', #{remark}, '%')</if>
       <if test="courseName != null">AND sc.course_name LIKE CONCAT('%', #{courseName}, '%')</if>
       <if test="studentId != null">AND sc.student_id = #{studentId}</if>
+      <if test="status != null">AND cst.status = #{status}</if>
     </where>
     ORDER BY s.name, s.id
   </select>
@@ -233,6 +243,37 @@
   <update id="updateStudentCourse">
     UPDATE students_courses SET course_name = #{courseName}
     WHERE id = #{id} AND student_id = #{studentId}
+  </update>
+  <!-- コースの受講状態の更新。
+
+       ■ 副問い合わせで受講生IDを確かめている
+
+       course_statuses は受講生IDを持たない。コースIDだけで行を特定すると、
+       他人のコースIDを送れば状態が書き換わる（updateStudentCourse と同じ穴。
+       ADR-0020 Q8）。students_courses に問い合わせて所有者を確かめる。
+
+       JOIN を使った UPDATE にしていないのは、H2 が UPDATE ... JOIN を
+       解釈しないため。テスト用スキーマで動かなくなる。
+       副問い合わせの対象は students_courses で、更新対象の
+       course_statuses とは別のテーブルなので MySQL でも通る。
+
+       ■ 0件になる場合
+
+       他人のコース、存在しないコース、状態の行が無いコースの3つ。
+       どれも区別せず404にする（StudentService 参照）。
+
+       ■ 同じ状態への更新も1件になる
+
+       updated_at が必ず変わるため、status が同じでも行は更新される。
+       「何度送っても同じ結果になる」ために、0件を404と区別する必要がない。 -->
+  <update id="updateCourseStatus">
+    UPDATE course_statuses SET
+      status     = #{status},
+      updated_at = #{updatedAt}
+    WHERE course_id = #{courseId}
+      AND course_id IN (
+        SELECT id FROM students_courses WHERE student_id = #{studentId}
+      )
   </update>
 
 </mapper>

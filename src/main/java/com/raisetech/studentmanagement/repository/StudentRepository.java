@@ -2,8 +2,10 @@ package com.raisetech.studentmanagement.repository;
 
 import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -25,9 +27,11 @@ public interface StudentRepository {
    * <p><b>{@code isDeleted} を指定しなければ削除済みを除外します</b>（ADR-0020 Q3）。
    * 指定したときだけその値で絞るため、{@code isDeleted=true} で削除済みだけを見られます。
    *
-   * <p>コース側の条件（{@code courseName} / {@code studentId}）を指定すると
-   * {@code students_courses} と {@code JOIN} します。1受講生が複数コースを持つため
-   * {@code DISTINCT} が必要です。<b>外すと同じ受講生が複数行返ります。</b>
+   * <p>コース側の条件（{@code courseName} / {@code studentId} / {@code status}）を
+   * 指定すると {@code students_courses} と {@code JOIN} します。
+   * {@code status} はさらに {@code course_statuses} とも {@code JOIN} します。
+   * 1受講生が複数コースを持つため {@code DISTINCT} が必要です。
+   * <b>外すと同じ受講生が複数行返ります。</b>
    *
    * <p>並び順は {@code name, id} で固定です。{@code name} だけでは同姓同名で
    * 順序が決まらないため、{@code id} を第2キーに置いています。
@@ -170,4 +174,33 @@ public interface StudentRepository {
    * @return 更新した件数。0または1
    */
   int updateStudentCourse(StudentCourse studentCourse);
+
+  /**
+   * コースの受講状態を更新します。
+   *
+   * <p><b>コースIDだけでなく受講生IDでも絞ります。</b>
+   * {@code course_statuses} は受講生IDを持たないため、{@code students_courses} への
+   * 副問い合わせで「そのコースがその受講生のものか」を確かめます。
+   * これが無いと、他人のコースIDを送れば状態を書き換えられます
+   * （{@code updateStudentCourse} と同じ理由。ADR-0020 Q8）。
+   *
+   * <p>0件になるのは次の3つで、どれも404として扱います。
+   * <ul>
+   *   <li>そのコースIDが他人のものだった</li>
+   *   <li>そのコースIDが存在しなかった</li>
+   *   <li>そのコースに状態の行が無かった（SQLを直接叩いた場合のみ）</li>
+   * </ul>
+   *
+   * <p>同じ状態への更新も1件を返します。{@code updated_at} が必ず変わるためです。
+   *
+   * @param courseId コースID
+   * @param studentId 受講生ID。呼び出し元がURLのパスの値を入れてから渡します
+   * @param status 新しい受講状態
+   * @param updatedAt この状態になった日時
+   * @return 更新した件数。0または1
+   */
+  int updateCourseStatus(@Param("courseId") String courseId,
+      @Param("studentId") String studentId,
+      @Param("status") CourseStatusValue status,
+      @Param("updatedAt") LocalDateTime updatedAt);
 }

@@ -22,6 +22,7 @@ import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
 import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,6 +109,14 @@ class StudentControllerTest {
         "gender": "男性",
         "remark": ""
       }
+      """;
+
+  private static final String COURSE_CREATE_JSON = """
+      { "courseName": "AWSコース" }
+      """;
+
+  private static final String STATUS_UPDATE_JSON = """
+      { "status": "受講中" }
       """;
 
   private static final String COURSE_UPDATE_JSON = """
@@ -640,6 +650,12 @@ class StudentControllerTest {
             .contentType(MediaType.APPLICATION_JSON).content(CREATE_JSON)),
         Arguments.of("PATCH /students/{id}", patch("/students/" + VALID_ID)
             .contentType(MediaType.APPLICATION_JSON).content(UPDATE_JSON)),
+        Arguments.of("POST /students/{id}/courses",
+            post("/students/" + VALID_ID + "/courses")
+                .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON)),
+        Arguments.of("PATCH /students/{id}/courses/{courseId}/status",
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON)),
         Arguments.of("PATCH /students/{id}/courses/{courseId}",
             patch("/students/" + VALID_ID + "/courses/" + COURSE_ID)
                 .contentType(MediaType.APPLICATION_JSON).content(COURSE_UPDATE_JSON)));
@@ -647,7 +663,8 @@ class StudentControllerTest {
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("endpoints")
-  void エンドポイント5つが配線されていること(String description, MockHttpServletRequestBuilder request)
+  void エンドポイント7つが配線されていること(String description,
+      MockHttpServletRequestBuilder request)
       throws Exception {
     StudentDetail emptyDetail = new StudentDetail();
     emptyDetail.setStudent(new Student());
@@ -655,6 +672,7 @@ class StudentControllerTest {
     when(service.searchStudentList(any())).thenReturn(List.of());
     when(service.searchStudent(anyString())).thenReturn(emptyDetail);
     when(service.registerStudent(any())).thenReturn(emptyDetail);
+    when(service.addStudentCourse(anyString(), any())).thenReturn(new StudentCourse());
 
     assertThat(mockMvc.perform(request).andReturn().getResponse().getStatus()).isEqualTo(200);
   }
@@ -667,5 +685,248 @@ class StudentControllerTest {
         .andReturn().getResponse();
 
     assertThat(response.getContentType()).startsWith("application/json");
+  }
+
+  // ===== G. コースの追加（Issue #18）=====
+
+  @Test
+  void コース追加でパスのIDとボディのコース名がサービスに渡ること() throws Exception {
+    ArgumentCaptor<String> idCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<StudentCourse> courseCaptor = ArgumentCaptor.forClass(StudentCourse.class);
+    when(service.addStudentCourse(anyString(), any())).thenReturn(new StudentCourse());
+
+    mockMvc.perform(post("/students/" + VALID_ID + "/courses")
+        .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON));
+
+    verify(service).addStudentCourse(idCaptor.capture(), courseCaptor.capture());
+    assertAll(
+        () -> assertThat(idCaptor.getValue()).isEqualTo(VALID_ID),
+        () -> assertThat(courseCaptor.getValue().getCourseName()).isEqualTo("AWSコース"));
+  }
+
+  // サーバーが決める4項目はリクエストクラスにフィールドが無いため、
+  // 送られても値の入る場所がない。400ではなく200で無視される（ADR-0021）。
+  @Test
+  void コース追加でサーバーが決める項目を送っても無視されること() throws Exception {
+    ArgumentCaptor<StudentCourse> courseCaptor = ArgumentCaptor.forClass(StudentCourse.class);
+    when(service.addStudentCourse(anyString(), any())).thenReturn(new StudentCourse());
+
+    MockHttpServletResponse response = mockMvc.perform(post("/students/" + VALID_ID + "/courses")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("""
+                {
+                  "courseName": "AWSコース",
+                  "id": "11111111-1111-1111-1111-111111111111",
+                  "studentId": "22222222-2222-2222-2222-222222222222",
+                  "startDate": "2000-01-01",
+                  "endDate": "2099-12-31"
+                }
+                """))
+        .andReturn().getResponse();
+
+    verify(service).addStudentCourse(anyString(), courseCaptor.capture());
+    StudentCourse passed = courseCaptor.getValue();
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(200),
+        () -> assertThat(passed.getId()).isNull(),
+        () -> assertThat(passed.getStudentId()).isNull(),
+        () -> assertThat(passed.getStartDate()).isNull(),
+        () -> assertThat(passed.getEndDate()).isNull());
+  }
+
+  @Test
+  void コース追加でコース名が空なら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(post("/students/" + VALID_ID + "/courses")
+            .contentType(MediaType.APPLICATION_JSON).content("""
+                { "courseName": "" }
+                """))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void コース追加でIDの形式が不正なら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(post("/students/not-a-uuid/courses")
+            .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void コース追加で受講生がいなければ404になること() throws Exception {
+    when(service.addStudentCourse(anyString(), any()))
+        .thenThrow(new StudentNotFoundException(VALID_ID));
+
+    MockHttpServletResponse response = mockMvc.perform(post("/students/" + VALID_ID + "/courses")
+            .contentType(MediaType.APPLICATION_JSON).content(COURSE_CREATE_JSON))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(404);
+  }
+
+  // ===== H. 受講状態の更新（Issue #19）=====
+
+  @Test
+  void 状態更新でパスの2つのIDと状態がサービスに渡ること() throws Exception {
+    ArgumentCaptor<String> idCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<String> courseIdCaptor = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<CourseStatusValue> statusCaptor =
+        ArgumentCaptor.forClass(CourseStatusValue.class);
+
+    mockMvc.perform(patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+        .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON));
+
+    verify(service).updateCourseStatus(idCaptor.capture(), courseIdCaptor.capture(),
+        statusCaptor.capture());
+    assertAll(
+        () -> assertThat(idCaptor.getValue()).isEqualTo(VALID_ID),
+        () -> assertThat(courseIdCaptor.getValue()).isEqualTo(COURSE_ID),
+        () -> assertThat(statusCaptor.getValue()).isEqualTo(CourseStatusValue.受講中));
+  }
+
+  // 4つの状態すべてが届くこと。1つだけ試すと、列挙の値を増減させても気づけない。
+  @ParameterizedTest
+  @ValueSource(strings = {"仮登録", "本登録", "受講中", "受講終了"})
+  void 状態更新で4つの状態すべてが通ること(String status) throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{ \"status\": \"" + status + "\" }"))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(200);
+  }
+
+  @Test
+  void 状態更新で4つ以外の値なら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    { "status": "でたらめ" }
+                    """))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  // 送られた値をそのまま返さないこと。Jackson の既定の変換に任せると、
+  // 例外メッセージに受け取った値と取りうる値の一覧がそのまま入る（ADR-0020 Q1）。
+  @Test
+  void 状態更新の400の文言に送られた値を含めないこと() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content("""
+                    { "status": "SECRET値" }
+                    """))
+        .andReturn().getResponse();
+    String body = response.getContentAsString();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        () -> assertThat(body).doesNotContain("SECRET値"),
+        // 取りうる値の一覧も出さない。列挙の中身を外に教えない。
+        () -> assertThat(body).doesNotContain("仮登録"));
+  }
+
+  // 不正な状態値はログには出てよいが、forLog を通っていなければ改行で行を偽造できる。
+  @Test
+  void 状態更新で送られた改行がログから落ちること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content("{ \"status\": \"X\\n2026-12-15 WARN 99999 --- [deadbeef] 偽造した行\\r\\tY\" }"));
+
+    assertThat(logs.list).isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n").doesNotContain("\r"));
+  }
+
+  @Test
+  void 状態更新で状態を省略したら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content("{ }"))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void 状態更新でコースIDの形式が不正なら400になること() throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/not-a-uuid/status")
+                .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON))
+        .andReturn().getResponse();
+
+    assertThat(response.getStatus()).isEqualTo(400);
+  }
+
+  @Test
+  void 状態更新でコースが見つからなければ404になり文言にIDを含めないこと() throws Exception {
+    doThrow(new StudentCourseNotFoundException(COURSE_ID, VALID_ID))
+        .when(service).updateCourseStatus(anyString(), anyString(), any());
+
+    MockHttpServletResponse response = mockMvc.perform(
+            patch("/students/" + VALID_ID + "/courses/" + COURSE_ID + "/status")
+                .contentType(MediaType.APPLICATION_JSON).content(STATUS_UPDATE_JSON))
+        .andReturn().getResponse();
+    String detail = JsonPath.read(response.getContentAsString(), "$.detail");
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(404),
+        () -> assertThat(detail).doesNotContain(COURSE_ID),
+        () -> assertThat(detail).doesNotContain(VALID_ID));
+  }
+
+  // ===== I. 受講状態での絞り込み（Issue #20）=====
+
+  @Test
+  void 検索条件の受講状態がサービスに渡ること() throws Exception {
+    when(service.searchStudentList(any())).thenReturn(List.of());
+
+    mockMvc.perform(get("/students").param("status", "受講中"));
+
+    verify(service).searchStudentList(criteriaCaptor.capture());
+    assertThat(criteriaCaptor.getValue().getStatus()).isEqualTo(CourseStatusValue.受講中);
+  }
+
+  // 空文字は「指定無し」。画面の検索フォームは入力しなかった欄も空文字で送る。
+  // 文字列の項目は toCriteria が null に直すが、enum は Spring が変換の時点で null にする。
+  @Test
+  void 検索条件の受講状態が空文字なら指定無しになること() throws Exception {
+    when(service.searchStudentList(any())).thenReturn(List.of());
+
+    mockMvc.perform(get("/students").param("status", ""));
+
+    verify(service).searchStudentList(criteriaCaptor.capture());
+    assertThat(criteriaCaptor.getValue().getStatus()).isNull();
+  }
+
+  @Test
+  void 検索条件の受講状態が4つ以外なら400になり値を返さないこと() throws Exception {
+    MockHttpServletResponse response =
+        mockMvc.perform(get("/students").param("status", "SECRET値"))
+            .andReturn().getResponse();
+    String body = response.getContentAsString();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        () -> assertThat(body).doesNotContain("SECRET値"),
+        () -> assertThat(body).doesNotContain("仮登録"));
+  }
+
+  @Test
+  void 検索条件の受講状態に送られた改行がログから落ちること() throws Exception {
+    logs.list.clear();
+
+    mockMvc.perform(get("/students")
+        .param("status", "X\n2026-12-15 WARN 99999 --- [deadbeef] 偽造した行\r\tY"));
+
+    assertThat(logs.list).isNotEmpty()
+        .allSatisfy(event -> assertThat(event.getFormattedMessage())
+            .doesNotContain("\n").doesNotContain("\r"));
   }
 }

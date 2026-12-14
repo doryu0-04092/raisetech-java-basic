@@ -10,6 +10,10 @@ import lombok.Setter;
  * 受講生コース情報の登録リクエストです。
  * {@code POST /students} のボディに含まれる配列の1要素に対応します。
  *
+ * <p>単体のボディとしても使います。{@code POST /students/{id}/courses} は
+ * このクラスをそのまま受け取ります（Issue #18）。送る項目が同じで、
+ * サーバーが決める項目も同じためです。
+ *
  * <p><b>{@code courseName} 以外のフィールドを足してはいけません。</b>
  * {@code id} と {@code studentId} はサーバーが採番・設定し、受講期間は
  * サーバーが当日と1年後を入れます（ADR-0020 Q15）。
@@ -33,9 +37,12 @@ public class StudentCourseCreateRequest {
    * <p>設定するのは {@code courseName} だけです。残り4項目はサービス層の
    * {@code initStudentCourse} が設定します。
    *
+   * <p>{@code POST /students} と {@code POST /students/{id}/courses} の
+   * 両方から呼ぶため public です。
+   *
    * @return 受講生コース情報（{@code courseName} 以外は null）
    */
-  StudentCourse toStudentCourse() {
+  public StudentCourse toStudentCourse() {
     StudentCourse studentCourse = new StudentCourse();
     studentCourse.setCourseName(courseName);
 

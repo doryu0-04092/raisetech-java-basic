@@ -1,10 +1,13 @@
 package com.raisetech.studentmanagement.controller;
 
+import com.raisetech.studentmanagement.controller.request.CourseStatusUpdateRequest;
+import com.raisetech.studentmanagement.controller.request.StudentCourseCreateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentCourseUpdateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentDetailCreateRequest;
 import com.raisetech.studentmanagement.controller.request.StudentSearchCondition;
 import com.raisetech.studentmanagement.controller.request.StudentUpdateRequest;
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
 import com.raisetech.studentmanagement.validation.ValidationPattern;
 import jakarta.validation.Valid;
@@ -25,11 +28,13 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>URLはリソースを指し、操作はHTTPメソッドで表します（ADR-0022）。
  *
  * <pre>
- * GET    /students                              検索（条件無しなら全件）
- * GET    /students/{id}                         1件取得
- * POST   /students                              登録
- * PATCH  /students/{id}                         受講生自身の項目を更新
- * PATCH  /students/{id}/courses/{courseId}      コース1件を更新
+ * GET    /students                                 検索（条件無しなら全件）
+ * GET    /students/{id}                            1件取得
+ * POST   /students                                 登録
+ * PATCH  /students/{id}                            受講生自身の項目を更新
+ * POST   /students/{id}/courses                    コースを1件追加
+ * PATCH  /students/{id}/courses/{courseId}         コース1件を更新（コース名）
+ * PATCH  /students/{id}/courses/{courseId}/status  コース1件の受講状態を更新
  * </pre>
  *
  * <p>入力検証は {@code controller.request} 配下のリクエストクラスが行います。
@@ -151,6 +156,62 @@ public class StudentController {
           message = "コースIDの形式が正しくありません") String courseId,
       @Valid @RequestBody StudentCourseUpdateRequest request) {
     service.updateStudentCourse(request.toStudentCourse(courseId, id));
+
+    return ResponseEntity.ok("更新処理が成功しました。");
+  }
+
+  /**
+   * コースの追加です。既にいる受講生に、あとからコースを1件足します。
+   *
+   * <p>受講期間はサーバーが当日と1年後を入れ、状態は「仮登録」で作ります
+   * （ADR-0020 Q15・ADR-0035）。ボディで送れるのはコース名だけです。
+   *
+   * <p>受講生がいない場合と削除済みの場合は、どちらも404です（ADR-0020 Q2・Q19）。
+   *
+   * <p><b>返すのは作ったコースだけで、受講状態は含めません。</b>
+   * 新しく作られたコースの状態は必ず「仮登録」と決まっているためです（ADR-0035）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param request コース情報の登録内容
+   * @return 登録したコース情報（採番したIDと受講期間を含む）
+   */
+  @PostMapping("/{id}/courses")
+  public ResponseEntity<StudentCourse> addStudentCourse(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @Valid @RequestBody StudentCourseCreateRequest request) {
+    StudentCourse registered = service.addStudentCourse(id, request.toStudentCourse());
+
+    return ResponseEntity.ok(registered);
+  }
+
+  /**
+   * コースの受講状態の更新です。
+   *
+   * <p>どの状態からどの状態へも移れます。同じ状態への更新も通り、何度送っても
+   * 同じ結果になります（ADR-0035）。4つの状態以外の値は400です。
+   *
+   * <p>コース名の更新と別のURLにしているのは、使う場面が違うためです。
+   * コース名を直すのは入力の訂正で、状態を変えるのは業務上の進行です。
+   * 同じ {@code PATCH} に混ぜると、どちらの意図で呼ばれたのかが分からなくなります
+   * （ADR-0034）。
+   *
+   * <p>受講生がいない場合と、そのコースがその受講生のものとして存在しない場合は
+   * どちらも404です（ADR-0020 Q8・Q10・Q19）。
+   *
+   * @param id 受講生ID。UUID形式であることを検証します
+   * @param courseId コースID。UUID形式であることを検証します
+   * @param request 受講状態の更新内容
+   * @return 実行結果
+   */
+  @PatchMapping("/{id}/courses/{courseId}/status")
+  public ResponseEntity<String> updateCourseStatus(
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "IDの形式が正しくありません") String id,
+      @PathVariable @Pattern(regexp = ValidationPattern.UUID,
+          message = "コースIDの形式が正しくありません") String courseId,
+      @Valid @RequestBody CourseStatusUpdateRequest request) {
+    service.updateCourseStatus(id, courseId, request.getStatus());
 
     return ResponseEntity.ok("更新処理が成功しました。");
   }

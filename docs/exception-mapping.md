@@ -17,8 +17,8 @@ RaiseTech Javaコース 動画36「SpringBootでの例外処理」で作った�
 | `HttpMessageNotReadableException` | **400** | WARN | Spring（JSONの構文エラー・型の不一致） | 179 |
 | `NoResourceFoundException` | **404** | **出さない** | Spring（ハンドラが見つからない） | 265 |
 | `HandlerMethodValidationException` | **400** | WARN | Spring（パス変数・クエリの検証違反） | 145 |
-| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件・コース更新時の生存確認） | 284 |
-| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudentCourse`（更新0件） | 306 |
+| `StudentNotFoundException` | **404** | INFO | `StudentService`（更新0件・検索0件・コース更新／追加／状態更新時の生存確認） | 284 |
+| `StudentCourseNotFoundException` | **404** | INFO | `StudentService.updateStudentCourse` / `updateCourseStatus`（更新0件） | 306 |
 | `DuplicateEmailException` | **409** | WARN | `StudentService.verifyEmailIsNotTaken` | 328 |
 | `DuplicateKeyException` | **409** | WARN | DB（一意制約違反。そのまま届いた場合） | 354 |
 | `DataAccessException` に包まれた `DuplicateKeyException` | **409** | WARN | DB（MyBatisに包まれて届いた場合） | 399 |

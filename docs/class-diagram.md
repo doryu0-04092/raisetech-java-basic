@@ -62,7 +62,9 @@ classDiagram
         +getStudent(id) StudentDetail
         +registerStudent(StudentDetailCreateRequest) ResponseEntity
         +updateStudent(id, StudentUpdateRequest) ResponseEntity
+        +addStudentCourse(id, StudentCourseCreateRequest) ResponseEntity
         +updateStudentCourse(id, courseId, StudentCourseUpdateRequest) ResponseEntity
+        +updateCourseStatus(id, courseId, CourseStatusUpdateRequest) ResponseEntity
     }
 
     class StudentService {
@@ -70,7 +72,12 @@ classDiagram
         +searchStudent(id) StudentDetail
         +registerStudent(StudentDetail) StudentDetail
         +updateStudent(Student) void
+        +addStudentCourse(studentId, StudentCourse) StudentCourse
         +updateStudentCourse(StudentCourse) void
+        +updateCourseStatus(studentId, courseId, CourseStatusValue) void
+        -registerInitialCourseStatus(StudentCourse, updatedAt) CourseStatus
+        -initStudentCourse(StudentCourse, Student, startDate)
+        -searchCourseStatuses(List~StudentCourse~) List~CourseStatus~
         -verifyEmailIsNotTaken(email, excludeId)
     }
 
@@ -92,6 +99,7 @@ classDiagram
         +registerCourseStatus(CourseStatus) void
         +updateStudent(Student) int
         +updateStudentCourse(StudentCourse) int
+        +updateCourseStatus(courseId, studentId, status, updatedAt) int
     }
 
     class StudentDetail {
@@ -120,6 +128,7 @@ classDiagram
     class StudentUpdateRequest
     class StudentCourseCreateRequest
     class StudentCourseUpdateRequest
+    class CourseStatusUpdateRequest
     class StudentSearchCondition
     class StudentSearchCriteria
     class ValidationPattern
@@ -127,7 +136,10 @@ classDiagram
     StudentController --> StudentService
     StudentController ..> StudentDetailCreateRequest
     StudentController ..> StudentUpdateRequest
+    StudentController ..> StudentCourseCreateRequest
     StudentController ..> StudentCourseUpdateRequest
+    StudentController ..> CourseStatusUpdateRequest
+    StudentController ..> StudentCourse
     StudentController ..> StudentSearchCondition
     StudentController ..> StudentDetail
     StudentController ..> ValidationPattern
@@ -152,6 +164,9 @@ classDiagram
     StudentCourseUpdateRequest ..> ValidationPattern
     CourseStatus o-- CourseStatusValue
     StudentSearchCondition ..> StudentSearchCriteria
+    StudentSearchCondition ..> CourseStatusValue
+    StudentSearchCriteria ..> CourseStatusValue
+    CourseStatusUpdateRequest ..> CourseStatusValue
 ```
 
 
