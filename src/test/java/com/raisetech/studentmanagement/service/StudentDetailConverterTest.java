@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.raisetech.studentmanagement.domain.StudentDetail;
+import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.util.List;
@@ -110,5 +112,81 @@ class StudentDetailConverterTest {
         List.of(コース("c1", null)));
 
     assertThat(actual.get(0).getStudentCourses()).isEmpty();
+  }
+
+  // ===== 受講状態の紐づけ（ADR-0035）=====
+
+  private CourseStatus 状態(String id, String courseId, CourseStatusValue status) {
+    CourseStatus courseStatus = new CourseStatus();
+    courseStatus.setId(id);
+    courseStatus.setCourseId(courseId);
+    courseStatus.setStatus(status);
+    return courseStatus;
+  }
+
+  // 状態は受講生IDを持たない。コース経由で辿れているかを見る。
+  // 他人のコースの状態が混ざると、別の受講生の進行状況が漏れる。
+  @Test
+  void 受講生ごとに自分のコースの状態だけを紐づけること() {
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(受講生("s1"), 受講生("s2")),
+        List.of(コース("c1", "s1"), コース("c2", "s2"), コース("c3", "s1")),
+        List.of(
+            状態("t1", "c1", CourseStatusValue.受講中),
+            状態("t2", "c2", CourseStatusValue.仮登録),
+            状態("t3", "c3", CourseStatusValue.受講終了)));
+
+    assertThat(actual.get(0).getCourseStatuses())
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly("c1", "c3");
+    assertThat(actual.get(1).getCourseStatuses())
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly("c2");
+  }
+
+  // コース1件につき状態1行はDBの一意制約が保証するが、SQLを直接叩けば
+  // 状態の無いコースを作れる。そのときコースごと落とすと、
+  // レスポンスからコース自体が消えて原因を追えなくなる。
+  @Test
+  void 状態の無いコースがあってもコースは残ること() {
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(受講生("s1")),
+        List.of(コース("c1", "s1"), コース("c2", "s1")),
+        List.of(状態("t1", "c1", CourseStatusValue.受講中)));
+
+    assertThat(actual.get(0).getStudentCourses()).hasSize(2);
+    assertThat(actual.get(0).getCourseStatuses())
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly("c1");
+  }
+
+  // 突き合わせに Set を使っているため、そのまま出すと順番が決まらない。
+  // 並びが安定しないとレスポンスが呼ぶたびに変わり、クライアント側で
+  // 「同じ条件なのに並びが違う」という再現しない不具合になる。
+  @Test
+  void 状態がコースIDの昇順で並ぶこと() {
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(受講生("s1")),
+        List.of(コース("c3", "s1"), コース("c1", "s1"), コース("c2", "s1")),
+        List.of(
+            状態("t3", "c3", CourseStatusValue.受講終了),
+            状態("t1", "c1", CourseStatusValue.仮登録),
+            状態("t2", "c2", CourseStatusValue.受講中)));
+
+    assertThat(actual.get(0).getCourseStatuses())
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly("c1", "c2", "c3");
+  }
+
+  // 引数2つの呼び出しは、状態を扱わない既存の経路のために残してある。
+  // null ではなく空のリストにしないと、レスポンスで courseStatuses が
+  // null になり、クライアント側が配列として扱えない。
+  @Test
+  void 状態を渡さない場合は空のリストになること() {
+    List<StudentDetail> actual = sut.convertStudentDetails(
+        List.of(受講生("s1")),
+        List.of(コース("c1", "s1")));
+
+    assertThat(actual.get(0).getCourseStatuses()).isEmpty();
   }
 }

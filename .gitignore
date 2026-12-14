@@ -48,3 +48,4 @@ bin/
 /.postman/
 # Postman CLI の生成物。コレクション本体は docs/postman/ で管理する
 /postman/
+.claude/worktrees/

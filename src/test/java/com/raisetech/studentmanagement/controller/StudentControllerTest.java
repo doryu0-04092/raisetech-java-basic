@@ -21,6 +21,7 @@ import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
+import com.raisetech.studentmanagement.model.CourseStatus;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.service.StudentService;
@@ -616,14 +617,16 @@ class StudentControllerTest {
     StudentDetail detail = new StudentDetail();
     detail.setStudent(new Student());
     detail.setStudentCourses(List.of(new StudentCourse()));
+    detail.setCourseStatuses(List.of(new CourseStatus()));
     when(service.searchStudentList(any())).thenReturn(List.of(detail));
 
     // null の項目もキーとして出るため、空のオブジェクトで数えられる。
     mockMvc.perform(get("/students"))
         .andExpectAll(
-            jsonPath("$[0].length()").value(2),
+            jsonPath("$[0].length()").value(3),
             jsonPath("$[0].student.length()").value(10),
-            jsonPath("$[0].studentCourses[0].length()").value(5));
+            jsonPath("$[0].studentCourses[0].length()").value(5),
+            jsonPath("$[0].courseStatuses[0].length()").value(4));
   }
 
   // ===== A. URL とHTTPメソッドの配線 =====

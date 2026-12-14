@@ -14,6 +14,8 @@ import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
+import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
@@ -69,6 +71,9 @@ class StudentServiceTest {
   @Captor
   private ArgumentCaptor<StudentCourse> courseCaptor;
 
+  @Captor
+  private ArgumentCaptor<CourseStatus> statusCaptor;
+
   private StudentService sut;
 
   @BeforeEach
@@ -95,14 +100,16 @@ class StudentServiceTest {
     when(repository.searchStudents(criteria)).thenReturn(studentList);
     when(repository.searchStudentCoursesByStudentIds(List.of("id-1")))
         .thenReturn(studentCourseList);
-    when(converter.convertStudentDetails(studentList, studentCourseList)).thenReturn(expected);
+    when(converter.convertStudentDetails(studentList, studentCourseList, List.of()))
+        .thenReturn(expected);
 
     // 実行
     List<StudentDetail> actual = sut.searchStudentList(criteria);
 
     // 検証：入口から中への配線
     verify(repository, times(1)).searchStudents(criteria);
-    verify(converter, times(1)).convertStudentDetails(studentList, studentCourseList);
+    verify(converter, times(1))
+        .convertStudentDetails(studentList, studentCourseList, List.of());
 
     // 検証：中から出口への配線。コンバーターの戻り値を「そのまま」返したか。
     // isSameAs は同一インスタンスかを見る。assertEquals だと expected が空リストのとき、
@@ -423,5 +430,146 @@ class StudentServiceTest {
 
     assertThat(actual.getCourseId()).isEqualTo("course-1");
     assertThat(actual.getStudentId()).isEqualTo("id-1");
+  }
+
+  // ===== 受講状態（ADR-0035）=====
+
+  // コースを作ったら必ず状態も作る。状態の無いコースを残さないという決定。
+  // これが漏れると、取得時に courseStatuses だけが欠けたレスポンスになる。
+  @Test
+  void 受講生詳細の登録_コースごとに仮登録の状態が作られること() {
+    Student student = new Student();
+    student.setEmail("a@example.com");
+
+    StudentCourse courseA = new StudentCourse();
+    courseA.setCourseName("Javaコース");
+    StudentCourse courseB = new StudentCourse();
+    courseB.setCourseName("AWSコース");
+
+    StudentDetail studentDetail = new StudentDetail();
+    studentDetail.setStudent(student);
+    studentDetail.setStudentCourses(List.of(courseA, courseB));
+
+    when(repository.countLivingStudentsByEmail("a@example.com", null)).thenReturn(0);
+
+    sut.registerStudent(studentDetail);
+
+    verify(repository, times(2)).registerCourseStatus(statusCaptor.capture());
+    List<CourseStatus> captured = statusCaptor.getAllValues();
+
+    assertThat(captured).hasSize(2).allSatisfy(status -> {
+      assertThat(status.getId()).hasSize(36);
+      assertThat(status.getStatus()).isEqualTo(CourseStatusValue.仮登録);
+      assertThat(status.getUpdatedAt()).isNotNull();
+    });
+
+    // 状態IDを使い回していないこと
+    assertThat(captured.get(0).getId()).isNotEqualTo(captured.get(1).getId());
+
+    // それぞれのコースに紐づいていること。両方が同じコースを指していたら
+    // 一意制約で落ちるが、落ちる前にここで止める。
+    assertThat(captured)
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly(courseA.getId(), courseB.getId());
+
+    // updated_at はループの外で1回だけ決めているので、全件で同じ値になること
+    assertThat(captured.get(0).getUpdatedAt()).isEqualTo(captured.get(1).getUpdatedAt());
+  }
+
+  // 状態はレスポンスにも載る。登録直後に取り直さなくても「仮登録」と分かるようにする。
+  @Test
+  void 受講生詳細の登録_作った状態をレスポンスに載せること() {
+    Student student = new Student();
+    student.setEmail("a@example.com");
+
+    StudentCourse course = new StudentCourse();
+    course.setCourseName("Javaコース");
+
+    StudentDetail studentDetail = new StudentDetail();
+    studentDetail.setStudent(student);
+    studentDetail.setStudentCourses(List.of(course));
+
+    when(repository.countLivingStudentsByEmail("a@example.com", null)).thenReturn(0);
+
+    StudentDetail actual = sut.registerStudent(studentDetail);
+
+    assertThat(actual.getCourseStatuses())
+        .singleElement()
+        .satisfies(status -> {
+          assertThat(status.getStatus()).isEqualTo(CourseStatusValue.仮登録);
+          assertThat(status.getCourseId()).isEqualTo(course.getId());
+        });
+  }
+
+  // コースが null のときに courseStatuses を null のまま返すと、
+  // クライアント側が配列として扱えない。
+  @Test
+  void 受講生詳細の登録_コースがnullなら状態は空のリストになること() {
+    Student student = new Student();
+    student.setEmail("a@example.com");
+
+    StudentDetail studentDetail = new StudentDetail();
+    studentDetail.setStudent(student);
+    studentDetail.setStudentCourses(null);
+
+    when(repository.countLivingStudentsByEmail("a@example.com", null)).thenReturn(0);
+
+    StudentDetail actual = sut.registerStudent(studentDetail);
+
+    assertThat(actual.getCourseStatuses()).isEmpty();
+    verify(repository, never()).registerCourseStatus(any());
+  }
+
+  // コースが0件なら IN () になり、SQLの文法エラーで落ちる。問い合わせないこと。
+  @Test
+  void 受講生詳細の検索_コースが0件なら状態を問い合わせないこと() {
+    StudentSearchCriteria criteria = new StudentSearchCriteria();
+    Student student = new Student();
+    student.setId("id-1");
+
+    when(repository.searchStudents(criteria)).thenReturn(List.of(student));
+    when(repository.searchStudentCoursesByStudentIds(List.of("id-1"))).thenReturn(List.of());
+
+    sut.searchStudentList(criteria);
+
+    verify(repository, never()).searchCourseStatusesByCourseIds(any());
+  }
+
+  // 単体取得でも状態を返す。一覧だけ対応して単体が漏れると、
+  // 画面で「一覧には出るが詳細に出ない」という形で現れる。
+  @Test
+  void 受講生詳細の検索_単体取得でも状態を返すこと() {
+    Student student = new Student();
+    student.setId("id-1");
+
+    StudentCourse course = new StudentCourse();
+    course.setId("c1");
+
+    CourseStatus status = new CourseStatus();
+    status.setCourseId("c1");
+    status.setStatus(CourseStatusValue.受講中);
+
+    when(repository.searchStudent("id-1")).thenReturn(student);
+    when(repository.searchStudentCourses("id-1")).thenReturn(List.of(course));
+    when(repository.searchCourseStatusesByCourseIds(List.of("c1"))).thenReturn(List.of(status));
+
+    StudentDetail actual = sut.searchStudent("id-1");
+
+    assertThat(actual.getCourseStatuses()).containsExactly(status);
+  }
+
+  // 単体取得でコースが0件の場合も IN () を避ける。
+  @Test
+  void 受講生詳細の検索_単体取得でコースが0件なら状態を問い合わせないこと() {
+    Student student = new Student();
+    student.setId("id-1");
+
+    when(repository.searchStudent("id-1")).thenReturn(student);
+    when(repository.searchStudentCourses("id-1")).thenReturn(List.of());
+
+    StudentDetail actual = sut.searchStudent("id-1");
+
+    assertThat(actual.getCourseStatuses()).isEmpty();
+    verify(repository, never()).searchCourseStatusesByCourseIds(any());
   }
 }

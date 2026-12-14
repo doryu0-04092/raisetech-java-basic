@@ -12,6 +12,7 @@
 --         ずれても例外は出ず、テストだけが通る状態になる。
 -- ============================================================
 
+DROP TABLE IF EXISTS course_statuses;
 DROP TABLE IF EXISTS students_courses;
 DROP TABLE IF EXISTS students;
 
@@ -55,3 +56,17 @@ CREATE TABLE students_courses (
 );
 
 CREATE INDEX idx_students_courses_student_id ON students_courses (student_id);
+
+CREATE TABLE course_statuses (
+  id         VARCHAR(36) NOT NULL,
+  course_id  VARCHAR(36) NOT NULL,
+  status     VARCHAR(20) NOT NULL,
+  updated_at TIMESTAMP   NOT NULL,
+
+  PRIMARY KEY (id),
+  CONSTRAINT uk_course_statuses_course_id UNIQUE (course_id),
+  CONSTRAINT fk_course_statuses_course_id
+    FOREIGN KEY (course_id) REFERENCES students_courses (id)
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
+);

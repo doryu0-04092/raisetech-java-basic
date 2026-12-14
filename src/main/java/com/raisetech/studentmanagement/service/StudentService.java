@@ -5,10 +5,14 @@ import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
 import com.raisetech.studentmanagement.exception.DuplicateEmailException;
 import com.raisetech.studentmanagement.exception.StudentCourseNotFoundException;
 import com.raisetech.studentmanagement.exception.StudentNotFoundException;
+import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import com.raisetech.studentmanagement.repository.StudentRepository;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -61,7 +65,24 @@ public class StudentService {
     List<StudentCourse> studentCourses =
         repository.searchStudentCoursesByStudentIds(studentIds);
 
-    return converter.convertStudentDetails(students, studentCourses);
+    return converter.convertStudentDetails(students, studentCourses,
+        searchCourseStatuses(studentCourses));
+  }
+
+  /**
+   * コース一覧に対応する受講状態をまとめて取得します。
+   *
+   * <p>コースが0件のときは問い合わせません。{@code IN ()} が文法エラーになるためです。
+   *
+   * @param studentCourses コース一覧
+   * @return 受講状態の一覧。コースが0件なら空のリスト
+   */
+  private List<CourseStatus> searchCourseStatuses(List<StudentCourse> studentCourses) {
+    if (studentCourses.isEmpty()) {
+      return List.of();
+    }
+    List<String> courseIds = studentCourses.stream().map(StudentCourse::getId).toList();
+    return repository.searchCourseStatusesByCourseIds(courseIds);
   }
 
   /**
@@ -95,19 +116,48 @@ public class StudentService {
     // @NotEmpty（StudentDetailCreateRequest）があるため、API経由では null が来ない。
     // サービス層はコントローラーの検証に依存しない形にしておく。
     if (studentDetail.getStudentCourses() == null) {
+      studentDetail.setCourseStatuses(List.of());
       return studentDetail;
     }
 
     LocalDate startDate = LocalDate.now();
+    LocalDateTime statusUpdatedAt = LocalDateTime.now();
+    List<CourseStatus> courseStatuses = new ArrayList<>();
 
     for (StudentCourse studentCourse : studentDetail.getStudentCourses()) {
       initStudentCourse(studentCourse, student, startDate);
       repository.registerStudentCourse(studentCourse);
+
+      // コースと状態を同じトランザクションで作る。状態を持たないコースを残さない（ADR-0035）。
+      courseStatuses.add(registerInitialCourseStatus(studentCourse, statusUpdatedAt));
     }
 
+    studentDetail.setCourseStatuses(courseStatuses);
     return studentDetail;
   }
 
+  /**
+   * コースの初期状態（仮登録）を登録して返します。
+   *
+   * <p>新しく作られたコースは必ず「仮登録」から始まります。そこから先は
+   * どの状態へも移れます（ADR-0035）。
+   *
+   * @param studentCourse 登録済みのコース。IDが設定されている必要があります
+   * @param updatedAt この状態になった日時
+   * @return 登録した受講状態
+   */
+  private CourseStatus registerInitialCourseStatus(StudentCourse studentCourse,
+      LocalDateTime updatedAt) {
+    CourseStatus courseStatus = new CourseStatus();
+    courseStatus.setId(UUID.randomUUID().toString());
+    courseStatus.setCourseId(studentCourse.getId());
+    courseStatus.setStatus(CourseStatusValue.仮登録);
+    courseStatus.setUpdatedAt(updatedAt);
+
+    repository.registerCourseStatus(courseStatus);
+
+    return courseStatus;
+  }
   /**
    * 受講生コース情報を登録する際の初期情報を設定します。
    *
@@ -145,6 +195,7 @@ public class StudentService {
     StudentDetail studentDetail = new StudentDetail();
     studentDetail.setStudent(student);
     studentDetail.setStudentCourses(studentCourses);
+    studentDetail.setCourseStatuses(searchCourseStatuses(studentCourses));
     return studentDetail;
   }
 

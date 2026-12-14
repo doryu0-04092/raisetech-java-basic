@@ -77,6 +77,7 @@ classDiagram
     class StudentDetailConverter {
         <<package-private>>
         +convertStudentDetails(students, courses) List~StudentDetail~
+        +convertStudentDetails(students, courses, statuses) List~StudentDetail~
     }
 
     class StudentRepository {
@@ -88,6 +89,8 @@ classDiagram
         +countLivingStudentsByEmail(email, excludeId) int
         +registerStudent(Student) void
         +registerStudentCourse(StudentCourse) void
+        +searchCourseStatusesByCourseIds(courseIds) List~CourseStatus~
+        +registerCourseStatus(CourseStatus) void
         +updateStudent(Student) int
         +updateStudentCourse(StudentCourse) int
     }
@@ -95,19 +98,22 @@ classDiagram
     class StudentDetail {
         +Student student
         +List~StudentCourse~ studentCourses
+        +List~CourseStatus~ courseStatuses
     }
 
     class Student
     class StudentCourse
+    class CourseStatus
+    class CourseStatusValue {
+        <<enumeration>>
+        仮登録
+        本登録
+        受講中
+        受講終了
+    }
     class StudentDetailCreateRequest {
         +StudentCreateRequest student
         +List~StudentCourseCreateRequest~ studentCourses
-        +toStudentDetail() StudentDetail
-    }
-
-    class StudentDetailUpdateRequest {
-        +StudentUpdateRequest student
-        +List~StudentCourseUpdateRequest~ studentCourses
         +toStudentDetail() StudentDetail
     }
 
@@ -115,11 +121,15 @@ classDiagram
     class StudentUpdateRequest
     class StudentCourseCreateRequest
     class StudentCourseUpdateRequest
+    class StudentSearchCondition
+    class StudentSearchCriteria
     class ValidationPattern
 
     StudentController --> StudentService
     StudentController ..> StudentDetailCreateRequest
-    StudentController ..> StudentDetailUpdateRequest
+    StudentController ..> StudentUpdateRequest
+    StudentController ..> StudentCourseUpdateRequest
+    StudentController ..> StudentSearchCondition
     StudentController ..> StudentDetail
     StudentController ..> ValidationPattern
     StudentService --> StudentRepository
@@ -127,19 +137,22 @@ classDiagram
     StudentService ..> StudentDetail
     StudentService ..> Student
     StudentService ..> StudentCourse
+    StudentService ..> CourseStatus
     StudentDetailConverter ..> StudentDetail
+    StudentDetailConverter ..> CourseStatus
     StudentRepository ..> Student
     StudentRepository ..> StudentCourse
+    StudentRepository ..> CourseStatus
     StudentDetail o-- Student
     StudentDetail o-- StudentCourse
+    StudentDetail o-- CourseStatus
     StudentDetailCreateRequest o-- StudentCreateRequest
     StudentDetailCreateRequest o-- StudentCourseCreateRequest
-    StudentDetailUpdateRequest o-- StudentUpdateRequest
-    StudentDetailUpdateRequest o-- StudentCourseUpdateRequest
     StudentDetailCreateRequest ..> StudentDetail
-    StudentDetailUpdateRequest ..> StudentDetail
     StudentUpdateRequest ..> ValidationPattern
     StudentCourseUpdateRequest ..> ValidationPattern
+    CourseStatus o-- CourseStatusValue
+    StudentSearchCondition ..> StudentSearchCriteria
 ```
 
 
@@ -154,14 +167,16 @@ controller/  StudentController          HTTPの入口。変換だけ
   request/   StudentDetailCreateRequest 登録の入り口。ここが検証する
              StudentCreateRequest
              StudentCourseCreateRequest
-             StudentDetailUpdateRequest 更新の入り口。ここが検証する
-             StudentUpdateRequest
-             StudentCourseUpdateRequest
+             StudentUpdateRequest       受講生の更新の入り口。ここが検証する
+             StudentCourseUpdateRequest コースの更新の入り口
+             StudentSearchCondition     検索条件の入り口
 service/     StudentService             業務の判断。例外を投げる側
-             StudentDetailConverter     2つのリストを突き合わせる（package-private）
-repository/   StudentRepository         DBアクセス。MyBatisのインターフェース
-domain/      StudentDetail              受講生 + コースのまとまり。制約なし
+             StudentDetailConverter     3つのリストを突き合わせる（package-private）
+repository/  StudentRepository          DBアクセス。MyBatisのインターフェース
+domain/      StudentDetail              受講生 + コース + 状態のまとまり。制約なし
+             StudentSearchCriteria      検証済みの検索条件。リポジトリまで運ぶ
 model/       Student, StudentCourse     テーブル1行に対応。制約なし
+             CourseStatus               同上。状態の値は CourseStatusValue
 validation/  ValidationPattern          正規表現の定数置き場
 exception/   例外4つ + GlobalExceptionHandler
 ```
