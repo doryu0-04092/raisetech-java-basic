@@ -2,16 +2,23 @@
 -- テスト用スキーマ（H2 インメモリDB）
 --
 -- 本番は Flyway の db/migration が作る。こちらはその最終形を手で写したもの。
--- 本番のSQLをそのままコピーできない理由は次の3点。
+-- 本番のSQLをそのままコピーできない理由は次の4点。
 --
 --   1. IF(cond, a, b) は MySQL 固有の関数。H2 には無いので CASE WHEN に置き換える
 --   2. CREATE TABLE 内の COMMENT 句、インラインの KEY 句は H2 が解釈しない
 --   3. STORED / VIRTUAL の指定が H2 に無い
+--   4. V5 の CHECK 制約（status を4値に縛る）は H2 に写せない。
+--      course_statuses に同じ CHECK を足すと、H2 2.4.240 は '受講中' のような
+--      正しい値の INSERT まで拒否する（2026-12-15 実測）。原因は特定できていない。
+--      テストコードから同じ ALTER TABLE を実行した場合は正しく動くため、
+--      このファイル経由で足したときだけ起きる。
+--      そのため、CHECK 制約の効き目は MySQL で直接確かめている。
 --
 -- 【注意】db/migration を変更したらこのファイルも手で合わせること。
 --         ずれても例外は出ず、テストだけが通る状態になる。
 -- ============================================================
 
+DROP TABLE IF EXISTS course_statuses;
 DROP TABLE IF EXISTS students_courses;
 DROP TABLE IF EXISTS students;
 
@@ -55,3 +62,17 @@ CREATE TABLE students_courses (
 );
 
 CREATE INDEX idx_students_courses_student_id ON students_courses (student_id);
+
+CREATE TABLE course_statuses (
+  id         VARCHAR(36) NOT NULL,
+  course_id  VARCHAR(36) NOT NULL,
+  status     VARCHAR(20) NOT NULL,
+  updated_at TIMESTAMP   NOT NULL,
+
+  PRIMARY KEY (id),
+  CONSTRAINT uk_course_statuses_course_id UNIQUE (course_id),
+  CONSTRAINT fk_course_statuses_course_id
+    FOREIGN KEY (course_id) REFERENCES students_courses (id)
+    ON UPDATE RESTRICT
+    ON DELETE RESTRICT
+);

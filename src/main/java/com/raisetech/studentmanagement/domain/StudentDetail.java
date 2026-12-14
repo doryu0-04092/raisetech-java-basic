@@ -1,5 +1,6 @@
 package com.raisetech.studentmanagement.domain;
 
+import com.raisetech.studentmanagement.model.CourseStatus;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.util.List;
@@ -17,7 +18,7 @@ import lombok.Setter;
  *
  * <pre>
  * 登録: StudentDetailCreateRequest → StudentDetail → サービス → リポジトリ
- * 更新: StudentDetailUpdateRequest → StudentDetail → サービス → リポジトリ
+ * 更新: StudentUpdateRequest → Student → サービス → リポジトリ
  * 検索: リポジトリ → コンバーター → StudentDetail → レスポンス
  * </pre>
  *
@@ -32,4 +33,9 @@ public class StudentDetail {
   private Student student;
 
   private List<StudentCourse> studentCourses;
+
+  // コースと同じ順で並べず、courseId で突き合わせる別配列にしている（ADR-0035）。
+  // studentCourses の要素に混ぜると、コース情報の更新と状態の更新が
+  // 同じリクエストで送れるように見えてしまう（ADR-0034 で分けると決めた）。
+  private List<CourseStatus> courseStatuses;
 }

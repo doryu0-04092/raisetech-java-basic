@@ -2,7 +2,7 @@
 
 RaiseTech Javaコース 動画21「実際に構築するWebアプリの解説とテーブル設計」
 
-**対応マイグレーション: V3 まで適用した状態**（`src/main/resources/db/migration/`）
+**対応マイグレーション: V5 まで適用した状態**（`src/main/resources/db/migration/`）
 更新ルールは末尾の「このER図の更新ルール」を参照。
 
 ## 目的・要件
@@ -22,6 +22,7 @@ ER図の記法に NULL 可否を表す書き方が無いためこの印で代用
 ```mermaid
 erDiagram
     students ||--o{ students_courses : "1人が複数コースを受講できる"
+    students_courses ||--|| course_statuses : "1コースにつき状態1件"
 
     students {
         VARCHAR(36)  id        PK "* ID"
@@ -44,6 +45,13 @@ erDiagram
         DATE         start_date     "* 受講開始日"
         DATE         end_date       "* 受講修了予定日"
     }
+
+    course_statuses {
+        VARCHAR(36) id         PK    "* ID"
+        VARCHAR(36) course_id  FK,UK "* 受講生コース情報のID"
+        VARCHAR(20) status           "* 受講状態（仮登録・本登録・受講中・受講終了）"
+        DATETIME    updated_at       "* この状態になった日時"
+    }
 ```
 
 ### カーディナリティは「DBが許す形」であって「業務ルール」ではない
@@ -61,6 +69,19 @@ API         コース0件のリクエストは400で弾かれる（StudentDetail
 この差はアプリ側でしか埋められない（ADR-0020 Q9・Q11、ADR-0003）。
 **この図だけを読んで「コース0件が正常系」と判断してはいけない。**
 
+### `course_statuses` を1対1にした理由
+
+`||--||` は 1コースにつき状態がちょうど1件であることを表す。
+`course_id` の UNIQUE 制約で保証している（ADR-0035）。
+
+**履歴は残さない。** 状態が変わったら行を上書きする。
+履歴が要るようになったら、この UNIQUE 制約を外して行を増やす形に拡張する。
+
+**ただし、ここも「DBが許す形」と「アプリの保証」がずれうる。**
+コースを作ったら同じトランザクションで状態も作るため、API経由では状態の無いコースは
+できない。しかしSQLを直接叩けば作れる。その場合、取得時に
+そのコースの状態だけがレスポンスから欠ける（コースは返る）。
+
 ### 図に書けていない制約
 
 記法上表現できないものをここに挙げる。実物の正は `SHOW CREATE TABLE`。
@@ -70,6 +91,8 @@ API         コース0件のリクエストは400で弾かれる（StudentDetail
 | 外部キーの参照動作 | `ON DELETE RESTRICT` / `ON UPDATE RESTRICT`（親を消せない・IDを変えられない） |
 | 索引 | `KEY idx_students_courses_student_id (student_id)` |
 | 生成列 | `email_key`（後述。`INSERT` / `UPDATE` に書くとエラー） |
+| 一意制約 | `uk_course_statuses_course_id UNIQUE (course_id)`（1コース1行） |
+| 値の制約 | `ck_course_statuses_status CHECK (status IN (...))`（4つの状態のみ。V5） |
 
 ## 1対多にした理由
 
@@ -113,6 +136,8 @@ ER図は「現在の状態」だけを表すため、どのマイグレーショ
 | `V1__create_students_tables.sql` | `students` / `students_courses` を新規作成 |
 | `V2__add_remark_and_is_deleted.sql` | `students` に `remark` と `is_deleted` を追加 |
 | `V3__change_date_type_and_add_email_unique.sql` | `students_courses` の `start_date` / `end_date` を `DATETIME` → `DATE NOT NULL` に変更。`students` に `email_key`（生成列）と UNIQUE 制約を追加 |
+| `V4__create_course_statuses.sql` | `course_statuses` を新規作成。既存の全コースに「仮登録」を投入 |
+| `V5__add_status_check_to_course_statuses.sql` | `course_statuses.status` を4つの状態に縛る CHECK 制約を追加 |
 
 ### `is_deleted` の実際の型
 

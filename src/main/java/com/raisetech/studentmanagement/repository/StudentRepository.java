@@ -1,6 +1,7 @@
 package com.raisetech.studentmanagement.repository;
 
 import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
+import com.raisetech.studentmanagement.model.CourseStatus;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.util.List;
@@ -86,6 +87,27 @@ public interface StudentRepository {
    * @param studentCourse 受講生のコース情報
    */
   void registerStudentCourse(StudentCourse studentCourse);
+
+  /**
+   * コースIDの一覧から、対応する受講状態をまとめて取得します。
+   *
+   * <p><b>空のリストを渡してはいけません。</b> {@code IN ()} という構文になり、
+   * SQLの文法エラーで落ちます。呼び出し側で空を判定してください。
+   *
+   * @param courseIds コースIDの一覧。空であってはなりません
+   * @return 受講状態の一覧。コースIDの昇順
+   */
+  List<CourseStatus> searchCourseStatusesByCourseIds(@Param("courseIds") List<String> courseIds);
+
+  /**
+   * 受講状態の登録を行います。
+   *
+   * <p>コースの登録と同じトランザクションで呼びます。状態を持たないコースを
+   * 作らないためです（ADR-0035）。
+   *
+   * @param courseStatus 受講状態。IDは採番済みの値を渡します
+   */
+  void registerCourseStatus(CourseStatus courseStatus);
 
   /**
    * 受講生の検索を行います。

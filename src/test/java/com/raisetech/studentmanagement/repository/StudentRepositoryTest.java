@@ -5,14 +5,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertAll;
 
 import com.raisetech.studentmanagement.domain.StudentSearchCriteria;
+import com.raisetech.studentmanagement.model.CourseStatus;
+import com.raisetech.studentmanagement.model.CourseStatusValue;
 import com.raisetech.studentmanagement.model.Student;
 import com.raisetech.studentmanagement.model.StudentCourse;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mybatis.spring.boot.test.autoconfigure.MybatisTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.context.TestPropertySource;
 
 /**
@@ -706,5 +710,99 @@ class StudentRepositoryTest {
     Student student = sut.searchStudent(id);
     student.setIsDeleted(true);
     return student;
+  }
+
+  // ===== 受講状態（ADR-0035）=====
+
+  // data.sql は C01→受講中 / C02→仮登録 / C03→本登録 / C04→受講終了 / C05→受講中。
+  @Test
+  void コースIDの一覧から受講状態を引けること() {
+    List<CourseStatus> actual = sut.searchCourseStatusesByCourseIds(List.of(
+        "22222222-2222-2222-2222-222222220001",
+        "22222222-2222-2222-2222-222222220003"));
+
+    assertThat(actual)
+        .extracting(CourseStatus::getStatus)
+        .containsExactly(CourseStatusValue.受講中, CourseStatusValue.本登録);
+  }
+
+  // ORDER BY course_id が無いと、呼ぶたびに並びが変わる余地が残る。
+  @Test
+  void 受講状態がコースIDの昇順で返ること() {
+    List<CourseStatus> actual = sut.searchCourseStatusesByCourseIds(List.of(
+        "22222222-2222-2222-2222-222222220004",
+        "22222222-2222-2222-2222-222222220001",
+        "22222222-2222-2222-2222-222222220002"));
+
+    assertThat(actual)
+        .extracting(CourseStatus::getCourseId)
+        .containsExactly(
+            "22222222-2222-2222-2222-222222220001",
+            "22222222-2222-2222-2222-222222220002",
+            "22222222-2222-2222-2222-222222220004");
+  }
+
+  // 存在しないコースIDを混ぜても、あるものだけが返る。例外にはならない。
+  @Test
+  void 存在しないコースIDを混ぜても落ちないこと() {
+    List<CourseStatus> actual = sut.searchCourseStatusesByCourseIds(List.of(
+        "22222222-2222-2222-2222-222222220001",
+        "99999999-9999-9999-9999-999999999999"));
+
+    assertThat(actual).hasSize(1);
+  }
+
+  // VARCHAR(20) の文字列と Java の enum が往復できるかを見る。
+  // ここがずれると、登録はできるのに読み出しで例外になる。
+  @Test
+  void 受講状態を登録して読み戻せること() {
+    StudentCourse course = new StudentCourse();
+    course.setId("22222222-2222-2222-2222-222222229999");
+    course.setStudentId("11111111-1111-1111-1111-111111110004");
+    course.setCourseName("新コース");
+    course.setStartDate(LocalDate.of(2026, 1, 1));
+    course.setEndDate(LocalDate.of(2026, 12, 31));
+    sut.registerStudentCourse(course);
+
+    CourseStatus status = new CourseStatus();
+    status.setId("33333333-3333-3333-3333-333333339999");
+    status.setCourseId(course.getId());
+    status.setStatus(CourseStatusValue.受講終了);
+    status.setUpdatedAt(LocalDateTime.of(2026, 12, 14, 10, 30));
+    sut.registerCourseStatus(status);
+
+    List<CourseStatus> actual = sut.searchCourseStatusesByCourseIds(List.of(course.getId()));
+
+    assertThat(actual).singleElement().satisfies(saved -> {
+      assertThat(saved.getId()).isEqualTo("33333333-3333-3333-3333-333333339999");
+      assertThat(saved.getStatus()).isEqualTo(CourseStatusValue.受講終了);
+      assertThat(saved.getUpdatedAt()).isEqualTo(LocalDateTime.of(2026, 12, 14, 10, 30));
+    });
+  }
+
+  // 1コース1行をDBで保証している。アプリ側のチェックが抜けても2行目は入らない。
+  @Test
+  void 同じコースに2つ目の状態を入れられないこと() {
+    CourseStatus duplicate = new CourseStatus();
+    duplicate.setId("33333333-3333-3333-3333-333333339998");
+    duplicate.setCourseId("22222222-2222-2222-2222-222222220001");
+    duplicate.setStatus(CourseStatusValue.本登録);
+    duplicate.setUpdatedAt(LocalDateTime.now());
+
+    assertThatThrownBy(() -> sut.registerCourseStatus(duplicate))
+        .isInstanceOf(DuplicateKeyException.class);
+  }
+
+  // 存在しないコースの状態は作れない。外部キーが拒否する。
+  @Test
+  void 存在しないコースの状態を作れないこと() {
+    CourseStatus orphan = new CourseStatus();
+    orphan.setId("33333333-3333-3333-3333-333333339997");
+    orphan.setCourseId("99999999-9999-9999-9999-999999999999");
+    orphan.setStatus(CourseStatusValue.仮登録);
+    orphan.setUpdatedAt(LocalDateTime.now());
+
+    assertThatThrownBy(() -> sut.registerCourseStatus(orphan))
+        .isInstanceOf(DataIntegrityViolationException.class);
   }
 }

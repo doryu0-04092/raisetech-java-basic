@@ -145,6 +145,30 @@
       (#{id}, #{studentId}, #{courseName}, #{startDate}, #{endDate})
   </insert>
 
+  <!-- 受講状態の登録。コースの登録と同じトランザクションで呼ぶ。
+       状態を持たないコースを作らないという決定による（ADR-0035）。 -->
+  <insert id="registerCourseStatus">
+    INSERT INTO course_statuses
+      (id, course_id, status, updated_at)
+    VALUES
+      (#{id}, #{courseId}, #{status}, #{updatedAt})
+  </insert>
+
+  <!-- コースIDの一覧から受講状態をまとめて取得する。
+       course_statuses は受講生IDを持たないため、コース経由でしか辿れない。
+
+       【注意】collection に空のリストを渡すと IN () になり、文法エラーで落ちる。
+       呼び出し側で空を判定すること。 -->
+  <select id="searchCourseStatusesByCourseIds"
+          resultType="com.raisetech.studentmanagement.model.CourseStatus">
+    SELECT * FROM course_statuses
+    WHERE course_id IN
+    <foreach item="courseId" collection="courseIds" open="(" separator="," close=")">
+      #{courseId}
+    </foreach>
+    ORDER BY course_id
+  </select>
+
   <!-- 受講生の検索。存在しないIDと削除済みのIDは、どちらも null が返る。
        呼び出し側から両者を区別できないのは意図的で、
        削除済みは「存在しない」として扱うという決定による（ADR-0020 Q2）。
