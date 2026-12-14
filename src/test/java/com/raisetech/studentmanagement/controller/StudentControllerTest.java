@@ -283,6 +283,84 @@ class StudentControllerTest {
         .hasRootCauseInstanceOf(NullPointerException.class);
   }
 
+  // ===== G. 存在しないURLと壊れたJSON（Issue #5・#2） =====
+
+  // 親クラスの既定実装のままだと requestId も timestamp も付かず、
+  // detail が "No static resource ..." という英語の既定値になる。
+  // handleNoResourceFoundException のオーバーライドを外すと、ここが落ちる。
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("unknownPaths")
+  void 存在しないURLの404が他の4xxと同じ形になること(String description, String path)
+      throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(get(path)).andReturn().getResponse();
+    String body = response.getContentAsString();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(404),
+        () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
+        () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
+        () -> assertThat(body).contains("\"timestamp\""),
+        // 内部構造の手掛かりを渡さない。既定の文言は静的リソース処理の存在を明かす。
+        () -> assertThat(body).doesNotContain("static resource"),
+        () -> assertThat(body).doesNotContain("No static"));
+  }
+
+  static Stream<Arguments> unknownPaths() {
+    return Stream.of(
+        Arguments.of("存在しないパス", "/nonexistent"),
+        Arguments.of("スラッシュを含むパス変数", "/student/a/b"),
+        Arguments.of("深い階層", "/student/x/y/z"));
+  }
+
+  // Issue #3 で handleHttpMessageNotReadable を上書きした。起動確認では測ったが
+  // テストが無く、Issue #2 の完了条件2件が未達のままだった。
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("malformedBodies")
+  void 壊れたJSONの400が他の4xxと同じ形になること(String description, String json)
+      throws Exception {
+    MockHttpServletResponse response = mockMvc.perform(post("/registerStudent")
+            .contentType(MediaType.APPLICATION_JSON).content(json))
+        .andReturn().getResponse();
+    String body = response.getContentAsString();
+
+    assertAll(
+        () -> assertThat(response.getStatus()).isEqualTo(400),
+        () -> assertThat(response.getContentType()).startsWith("application/problem+json"),
+        () -> assertThat(body).containsPattern("\"requestId\":\"[0-9a-f]{8}\""),
+        () -> assertThat(body).contains("\"timestamp\""),
+        () -> assertThat(body).contains("\"instance\":\"/registerStudent\""));
+  }
+
+  // Jackson のメッセージには行番号・列番号とクライアントが送った本文の断片が入る。
+  // レスポンスに混ぜると内部構造が漏れる（Issue #3）。
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("malformedBodies")
+  void 壊れたJSONの400にJacksonの情報を含めないこと(String description, String json)
+      throws Exception {
+    String body = mockMvc.perform(post("/registerStudent")
+            .contentType(MediaType.APPLICATION_JSON).content(json))
+        .andReturn().getResponse().getContentAsString();
+
+    assertAll(
+        () -> assertThat(body).doesNotContain("Jackson"),
+        () -> assertThat(body).doesNotContain("tools.jackson"),
+        () -> assertThat(body).doesNotContain("line:"),
+        () -> assertThat(body).doesNotContain("column:"),
+        () -> assertThat(body).doesNotContain("Unrecognized token"),
+        () -> assertThat(body).doesNotContain("これはJSONではない"),
+        () -> assertThat(body).doesNotContain("Source:"));
+  }
+
+  static Stream<Arguments> malformedBodies() {
+    return Stream.of(
+        Arguments.of("配列の閉じ括弧が無い",
+            "{\"student\":{\"name\":\"x\"},\"studentCourses\":[{\"courseName\":\"Java\"}"),
+        Arguments.of("配列でなくオブジェクト",
+            "{\"student\":{\"name\":\"x\"},\"studentCourses\":{\"courseName\":\"Java\"}}"),
+        Arguments.of("JSONですらない文字列", "これはJSONではない"),
+        Arguments.of("プロパティ名の位置にカンマ", "{\"student\":{,\"name\":\"x\"}}"));
+  }
+
   // ===== F. ログ偽造の防止 =====
 
   // ログは改行で1件を区切るため、値に改行が混ざると1件が2件に見える。

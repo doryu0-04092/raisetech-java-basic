@@ -33,14 +33,16 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * 全コントローラーの例外をHTTPレスポンスに変換します。
  *
- * <p>扱うのは8つです。対応表は {@code docs/exception-mapping.md} にあります。
+ * <p>扱うのは9つです。対応表は {@code docs/exception-mapping.md} にあります。
  * <ul>
  *   <li>リクエストボディの検証違反（400）</li>
  *   <li>リクエストボディを読み取れない（400）</li>
+ *   <li>ハンドラが見つからない（404）</li>
  *   <li>パス変数・クエリパラメータの検証違反（400）</li>
  *   <li>対象の受講生が存在しない（404）</li>
  *   <li>対象のコース情報がその受講生のものとして存在しない（404）</li>
@@ -83,6 +85,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   private static final String MESSAGE_STUDENT_NOT_FOUND = "指定されたIDの受講生が見つかりません。";
   private static final String MESSAGE_STUDENT_NOT_FOUND_WITH_ID =
       "指定されたIDの受講生が見つかりません: %s";
+  private static final String MESSAGE_PATH_NOT_FOUND = "指定されたURLは存在しません。";
   private static final String MESSAGE_COURSE_NOT_FOUND =
       "指定されたコース情報が、その受講生のものとして見つかりません。";
   private static final String MESSAGE_DUPLICATE_EMAIL =
@@ -183,6 +186,38 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     ProblemDetail problem = buildProblem(status, MESSAGE_MALFORMED_BODY, requestId,
         requestPath(request));
+    return handleExceptionInternal(ex, problem, headers, status, request);
+  }
+
+  /**
+   * ハンドラが見つからなかった場合の処理です。存在しないURLが該当します。
+   *
+   * <p>上書きしないと、文言が英語の既定値（{@code "No static resource ..."}）になり、
+   * {@code requestId} と {@code timestamp} が付きません。他の4xxと応答の形が揃わず、
+   * ヘッダーには {@code X-Request-Id} があるのにボディには無い、という不一致が残ります
+   * （Issue #5）。
+   *
+   * <p><b>パスを文言に含めません。</b>既定の文言は「静的リソースとして探した」ことを
+   * 明かしており、内部構造の手掛かりになります。パスは検証を通っていないため、
+   * ADR-0020 Q1（検証を通った値だけ文言に入れる）の対象外です。
+   *
+   * <p><b>ログは出しません。</b>メソッドとパスは {@code RequestIdFilter} の
+   * アクセスログが既に記録しており（ADR-0030 決定2）、ここで重ねても
+   * 運用者の行動は変わりません（ADR-0027）。
+   *
+   * @param ex 発生したハンドラ未検出
+   * @param headers レスポンスヘッダー
+   * @param status 親クラスが決めたステータス（404）
+   * @param request 受け取ったリクエスト
+   * @return 404のレスポンス
+   */
+  @Override
+  protected ResponseEntity<Object> handleNoResourceFoundException(
+      NoResourceFoundException ex, HttpHeaders headers, HttpStatusCode status,
+      WebRequest request) {
+
+    ProblemDetail problem = buildProblem(status, MESSAGE_PATH_NOT_FOUND,
+        currentRequestId(), requestPath(request));
     return handleExceptionInternal(ex, problem, headers, status, request);
   }
 
