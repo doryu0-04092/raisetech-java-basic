@@ -59,7 +59,7 @@ Postmanコレクション: [docs/postman/StudentManagement.postman_collection.js
 | **[docs/adr/](docs/adr/)** | **設計判断の記録。なぜそうしたかはここを見る** |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
 | [docs/database-setup.md](docs/database-setup.md) | ローカルDB環境の構築手順とFlywayの運用ルール |
-| [docs/implementation-log.md](docs/implementation-log.md) | 実装の経過 |
+| [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/stream-api-notes.md](docs/stream-api-notes.md) | Stream APIの学習メモ |
 
 ## 既知の未対応事項
