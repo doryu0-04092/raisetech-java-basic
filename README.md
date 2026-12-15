@@ -5,66 +5,136 @@ Spring Boot + MyBatis + MySQL の REST API。
 
 **このリポジトリは学習用で、手戻り時の確認資料として置いている。** 公開前提ではない（ADR-0010）。
 
+## 技術スタック
+
+| | |
+|---|---|
+| Java | 21（Temurin） |
+| Spring Boot | 4.1.2 |
+| DB | MySQL 8.4（Docker） |
+| SQL | MyBatis 4.1.0。SQLは Mapper XML に書く（ADR-0012） |
+| マイグレーション | Flyway（V1〜V5） |
+| テスト | JUnit 5 / Mockito / AssertJ。リポジトリ層は H2 で実行（ADR-0032） |
+| 画面 | Thymeleaf（現在どこからも呼ばれていない。ADR-0007 段階1） |
+
+選定の理由は [ADR-0002](docs/adr/0002-technology-stack.md)。
+
 ## 構成
 
 ```
 src/main/java/com/raisetech/studentmanagement/
-├── Application.java              エントリポイント
-├── controller/StudentController.java  REST API（@RestController）
-├── domain/StudentDetail.java     受講生 + そのコース一覧をまとめたレスポンス用クラス
+├── Application.java                    エントリポイント
+├── controller/
+│   ├── StudentController.java          REST API（@RestController）
+│   └── request/                        リクエスト専用クラス（登録用・更新用に分割。ADR-0021）
+├── domain/
+│   ├── StudentDetail.java              受講生 + コース + 受講状態をまとめたレスポンス用クラス
+│   └── StudentSearchCriteria.java      検索条件（正規化後。ADR-0033）
+├── exception/
+│   ├── GlobalExceptionHandler.java     例外 → HTTPステータスの変換（ADR-0016）
+│   └── （自作例外3種）                 StudentNotFound / StudentCourseNotFound / DuplicateEmail
 ├── model/
-│   ├── Student.java              students テーブル
-│   └── StudentCourse.java        students_courses テーブル
-├── repository/StudentRepository.java  MyBatis の Mapper
-└── service/
-    ├── StudentService.java
-    └── StudentDetailConverter.java 受講生とコースを突き合わせて StudentDetail を組む（package-private）
+│   ├── Student.java                    students テーブル
+│   ├── StudentCourse.java              students_courses テーブル
+│   ├── CourseStatus.java               course_statuses テーブル（ADR-0035）
+│   └── CourseStatusValue.java          受講状態の4値（仮登録・本登録・受講中・受講終了）
+├── repository/StudentRepository.java   MyBatis の Mapper
+├── service/
+│   ├── StudentService.java
+│   └── StudentDetailConverter.java     受講生・コース・状態を突き合わせる（package-private）
+├── validation/ValidationPattern.java   UUIDなどの正規表現（ADR-0014）
+└── web/RequestIdFilter.java            リクエストIDをMDCに通す（ADR-0030）
 
 src/main/resources/
 ├── application.properties
-├── db/migration/                 Flyway のマイグレーション
-├── db/testdata.sql               開発用テストデータ（手で流す）
-├── static/                       （未作成。ADR-0007 の段階2で使う）
-└── templates/                    Thymeleaf テンプレート（現在は未使用。翻訳の元ネタとして保持）
+├── mapper/StudentRepository.xml        SQL
+├── db/migration/                       Flyway のマイグレーション（V1〜V5）
+├── db/testdata.sql                     開発用テストデータ（手で流す）
+└── templates/                          Thymeleaf テンプレート（現在は未使用。ADR-0007 段階1）
 
-archive/                          過去の動画で作った練習用コードの退避先
-docs/                             設計資料
+archive/                                過去の動画で作った練習用コードの退避先
+docs/                                   設計資料
 ```
 
 ## 起動
 
 ```bash
-docker compose up -d --wait        # MySQL
+docker compose up -d --wait        # MySQL（--wait はヘルスチェック通過まで待つ）
 ./gradlew bootRun                  # アプリ（localhost:8080）
 ```
 
-初回はテストデータの投入が必要。手順は [docs/database-setup.md](docs/database-setup.md)。
+**テーブルは起動時に Flyway が自動で作る。** 手でDDLを流す必要はない。
+
+**テストデータだけは手で投入する**（マイグレーションに入れると本番にも流れ込むため）。
+
+```bash
+docker exec -i mysql-study mysql -uroot -proot --default-character-set=utf8mb4 raisetech \
+  < src/main/resources/db/testdata.sql
+```
+
+詳しい手順と接続情報は [docs/database-setup.md](docs/database-setup.md)。
+
+## テスト
+
+```bash
+./gradlew test
+```
+
+**274件。** DBは不要（コントローラーは `@WebMvcTest`、リポジトリは H2）。
 
 ## API
 
-| メソッド | パス | 内容 |
-|---|---|---|
-| GET | `/studentList` | 受講生一覧（コース情報付き） |
-| GET | `/student/{id}` | 受講生単体 |
-| POST | `/registerStudent` | 登録。採番されたIDを含む結果が返る |
-| POST | `/updateStudent` | 更新 |
+URLはリソースを指し、操作はHTTPメソッドで表す（ADR-0022）。
 
-リクエスト・レスポンスはすべてJSON。
-Postmanコレクション: [docs/postman/StudentManagement.postman_collection.json](docs/postman/StudentManagement.postman_collection.json)
+| メソッド | パス | 内容 | 成功時 |
+|---|---|---|---|
+| GET | `/students` | 検索。条件を指定しなければ全件（ADR-0033） | 200 |
+| GET | `/students/{id}` | 1件取得 | 200 |
+| POST | `/students` | 登録。受講生とコースを1回で作る | **201** + `Location` |
+| PATCH | `/students/{id}` | 受講生自身の項目を更新 | 200 |
+| POST | `/students/{id}/courses` | コースを1件追加（ADR-0036） | **201** + `Location` |
+| PATCH | `/students/{id}/courses/{courseId}` | コース名を更新 | 200 |
+| PATCH | `/students/{id}/courses/{courseId}/status` | 受講状態を更新（ADR-0036） | 200 |
+
+`POST` は 201 を返し、`Location` に受講生詳細のURL（`/students/{id}`）が入る（ADR-0037）。
+
+検索条件は名前・フリガナ・地域・コース名などが部分一致、年齢は範囲、性別と受講状態は完全一致。
+
+```
+GET /students?name=鈴木&ageFrom=20&ageTo=29
+GET /students?status=受講中&area=大阪
+```
+
+リクエスト・レスポンスはすべてJSON。エラーは `ProblemDetail` 形式（ADR-0016）。
+
+動作確認は Postman コレクションで行う（23項目）。
+[docs/postman/StudentManagement.postman_collection.json](docs/postman/StudentManagement.postman_collection.json)
 
 ## ドキュメント
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録。なぜそうしたかはここを見る** |
-| [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
-| [docs/database-setup.md](docs/database-setup.md) | ローカルDB環境の構築手順とFlywayの運用ルール |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0037）。なぜそうしたかはここを見る** |
+| **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
-| [docs/stream-api-notes.md](docs/stream-api-notes.md) | Stream APIの学習メモ |
+| [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
+| [docs/class-diagram.md](docs/class-diagram.md) | クラス図と層の構成 |
+| [docs/exception-mapping.md](docs/exception-mapping.md) | 例外 → HTTPステータスの対応表とログの出方 |
+| [docs/database-setup.md](docs/database-setup.md) | ローカルDB環境の構築手順とFlywayの運用ルール |
+| [docs/stream-api-notes.md](docs/stream-api-notes.md) | Stream APIの学習メモ（動画25時点） |
 
 ## 既知の未対応事項
 
-- 例外ハンドラが無く、存在しないIDの取得や必須項目の欠落が **500** になる（[ADR-0009](docs/adr/0009-partial-update-handling.md)）
-- 更新APIが部分JSONを受け付け、NULL許容列の値が静かに消える（同上）
-- 認証・認可が未実装
-- `email` に UNIQUE 制約が無い
+**[docs/pre-production-checklist.md](docs/pre-production-checklist.md) に集約してある。**
+本番前に判断する6件（うち5件は本番を止める）と、止めないもの7件。
+
+同じ性質の項目が2か所に分かれると片方だけが古くなるため、ここには一覧を置かない。
+特に大きいものだけ挙げると、
+
+- **認証・認可が未実装。** 所有者チェックが実装できず、IDOR相当の穴が残っている（ADR-0010）
+- **削除済みの受講生の個人情報を誰でも一覧できる**（`?isDeleted=true`）
+- **DB接続情報のフォールバック**（`${DB_PASSWORD:root}`）が残っている。AWS RDS へ移す前に外す
+
+## Git運用
+
+`main` への直コミットは禁止。**Issue → ブランチ → PR → squash merge**（ADR-0031）。

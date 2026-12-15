@@ -13,7 +13,7 @@ RaiseTech Javaコース 動画37「開発の流れと手法」
 | どのクラスがどのクラスを呼ぶか | **分かる** |
 | `StudentDetailConverter` がクラスごと非公開であること | **分かる**（`<<package-private>>` と書いてある） |
 | どの例外が何番のステータスになるか | **分からない** → `exception-mapping.md` |
-| 失敗したときに何がどこまで巻き戻るか | **分からない** → `sequence-update-student.md` |
+| 失敗したときに何がどこまで巻き戻るか | **分からない** → ADR-0028、`exception-mapping.md` |
 
 **この図の情報量はパッケージ構成とほぼ等しい。** 層が一直線で分岐が無いためである。
 それでも置いているのは、逆流が発生したときに一目で分かる基準として使うため。
@@ -173,7 +173,7 @@ classDiagram
 
 **例外への依存はこの図に描いていない。** `StudentService` は 4 つの例外を投げるが、
 矢印を足しても「どの条件で投げるか」が分からないため情報として役に立たない。
-条件とステータスの対応は `exception-mapping.md`、投げる順番は `sequence-update-student.md` にある。
+条件とステータスの対応は `exception-mapping.md`、投げる順番の理由は ADR-0029 にある。
 
 ## 層の構成
 
