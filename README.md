@@ -123,13 +123,14 @@ GET /students?status=受講中&area=大阪
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0037）。なぜそうしたかはここを見る** |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0038）。なぜそうしたかはここを見る** |
 | **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
 | [docs/class-diagram.md](docs/class-diagram.md) | クラス図と層の構成 |
 | [docs/exception-mapping.md](docs/exception-mapping.md) | 例外 → HTTPステータスの対応表とログの出方 |
 | [docs/database-setup.md](docs/database-setup.md) | ローカルDB環境の構築手順とFlywayの運用ルール |
+| [docs/terraform-console-mapping.md](docs/terraform-console-mapping.md) | AWSコンソールの入力欄とTerraformの引数の対応表（読み物。実行しない） |
 | [docs/stream-api-notes.md](docs/stream-api-notes.md) | Stream APIの学習メモ（動画25時点） |
 
 ## 既知の未対応事項
