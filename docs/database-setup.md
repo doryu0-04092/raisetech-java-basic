@@ -59,15 +59,23 @@ docker exec -i mysql-study mysql -uroot -proot --default-character-set=utf8mb4 r
 
 | 項目 | 値 |
 |---|---|
-| ホスト | `localhost:3306` |
+| ホスト | 環境変数 `DB_URL`（未設定時は `localhost:3306`） |
 | データベース | `raisetech` |
-| ユーザー | 環境変数 `DB_USERNAME`（未設定時は `root`） |
-| パスワード | 環境変数 `DB_PASSWORD`（未設定時は `root`） |
+| ユーザー | 環境変数 `DB_USERNAME`（**必須**） |
+| パスワード | 環境変数 `DB_PASSWORD`（**必須**） |
 
 認証情報は `application.properties` に直接書かず環境変数で渡す。
+**フォールバックは置いていない**ため、未設定のまま起動すると接続に失敗する（ADR-0038）。
+
+ローカル開発では `.env` に書いておけばよい。
+
+```bash
+cp .env.example .env
+```
+
 `compose.yaml` 側も同じ `DB_PASSWORD` を参照するため、変数ひとつで両方に効く。
-ローカル開発では未設定でも動くようフォールバック値を持たせているが、
-本番環境（AWS RDS等）ではフォールバックを外し、環境変数を必須にする。
+ただし `compose.yaml` には `:-root` のフォールバックが残してある。
+ローカルのコンテナを起動するためだけの値だからである。
 
 ---
 

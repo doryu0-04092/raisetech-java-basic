@@ -59,8 +59,17 @@ docs/                                   設計資料
 ## 起動
 
 ```bash
+cp .env.example .env               # DB接続の認証情報（初回のみ）
 docker compose up -d --wait        # MySQL（--wait はヘルスチェック通過まで待つ）
 ./gradlew bootRun                  # アプリ（localhost:8080）
+```
+
+**接続情報は環境変数から渡す。** `.env` に書いた値が読まれる（ADR-0038）。
+接続先を変えるときは `DB_URL` を指定する。ファイルの変更は要らない。
+
+```bash
+DB_URL="jdbc:mysql://<エンドポイント>:3306/raisetech?characterEncoding=UTF-8" \
+DB_USERNAME=admin DB_PASSWORD=*** ./gradlew bootRun
 ```
 
 **テーブルは起動時に Flyway が自動で作る。** 手でDDLを流す必要はない。
@@ -126,14 +135,13 @@ GET /students?status=受講中&area=大阪
 ## 既知の未対応事項
 
 **[docs/pre-production-checklist.md](docs/pre-production-checklist.md) に集約してある。**
-本番前に判断する6件（うち5件は本番を止める）と、止めないもの7件。
+本番前に判断する6件（うち1件は対応済み、4件が本番を止める）と、止めないもの7件。
 
 同じ性質の項目が2か所に分かれると片方だけが古くなるため、ここには一覧を置かない。
 特に大きいものだけ挙げると、
 
 - **認証・認可が未実装。** 所有者チェックが実装できず、IDOR相当の穴が残っている（ADR-0010）
 - **削除済みの受講生の個人情報を誰でも一覧できる**（`?isDeleted=true`）
-- **DB接続情報のフォールバック**（`${DB_PASSWORD:root}`）が残っている。AWS RDS へ移す前に外す
 
 ## Git運用
 
