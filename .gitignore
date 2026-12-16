@@ -59,3 +59,14 @@ bin/
 *.pem
 # AWS CLI の資格情報。本来はホームに置くが、誤ってプロジェクト内に作る事故を防ぐ
 .aws/
+
+### Terraform（Issue #33）###
+# state には認証情報が平文で入る。sensitive = true を付けても入る。
+*.tfstate
+*.tfstate.*
+# 変数ファイル。db_password の置き場になりうる
+*.tfvars
+*.tfvars.json
+# プロバイダのバイナリ置き場。数百MBになる
+.terraform/
+.terraform.lock.hcl
