@@ -59,13 +59,14 @@ docs/                                   設計資料
 ## 起動
 
 ```bash
-cp .env.example .env               # DB接続の認証情報（初回のみ）
+cp .env.example .env               # DB接続の設定（初回のみ。3つとも必須）
 docker compose up -d --wait        # MySQL（--wait はヘルスチェック通過まで待つ）
 ./gradlew bootRun                  # アプリ（localhost:8080）
 ```
 
-**接続情報は環境変数から渡す。** `.env` に書いた値が読まれる（ADR-0038）。
-接続先を変えるときは `DB_URL` を指定する。ファイルの変更は要らない。
+**接続先と認証情報は環境変数から渡す。** `.env` に書いた値が読まれる（ADR-0038・0039）。
+`application.properties` に既定値は置いていないため、**3つとも渡さないと起動時に落ちる。**
+接続先を変えるときは `DB_URL` を差し替える。ファイルの変更は要らない。
 
 ```bash
 DB_URL="jdbc:mysql://<エンドポイント>:3306/raisetech?characterEncoding=UTF-8" \
@@ -123,7 +124,7 @@ GET /students?status=受講中&area=大阪
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0038）。なぜそうしたかはここを見る** |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0039）。なぜそうしたかはここを見る** |
 | **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |

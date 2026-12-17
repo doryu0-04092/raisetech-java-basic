@@ -59,13 +59,13 @@ docker exec -i mysql-study mysql -uroot -proot --default-character-set=utf8mb4 r
 
 | 項目 | 値 |
 |---|---|
-| ホスト | 環境変数 `DB_URL`（未設定時は `localhost:3306`） |
+| ホスト | 環境変数 `DB_URL`（**必須**） |
 | データベース | `raisetech` |
 | ユーザー | 環境変数 `DB_USERNAME`（**必須**） |
 | パスワード | 環境変数 `DB_PASSWORD`（**必須**） |
 
-認証情報は `application.properties` に直接書かず環境変数で渡す。
-**フォールバックは置いていない**ため、未設定のまま起動すると接続に失敗する（ADR-0038）。
+接続先も認証情報も `application.properties` に直接書かず環境変数で渡す。
+**3つともフォールバックを置いていない**ため、1つでも未設定だと起動時に落ちる（ADR-0038・0039）。
 
 ローカル開発では `.env` に書いておけばよい。
 

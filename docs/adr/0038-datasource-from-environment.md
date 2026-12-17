@@ -51,6 +51,11 @@ Access denied for user '${DB_USERNAME}'@'172.18.0.1' (using password: YES)
 
 ### 2. 接続URLは `DB_URL` で上書きでき、既定値はローカルに残す
 
+> **この決定は ADR-0039 で置き換えた（2026-12-18）。**
+> 現在は `${DB_URL}` で、既定値を置いていない。`localhost` の値は `.env.example` に移した。
+> 引き金は「見直す引き金」の3本ではなく、`.env` の仕組みによって既定値が不要になったことと、
+> 動画52で `.bash_profile` を使う場合にこの既定値が生き返ると分かったことである。
+
 ```properties
 spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/raisetech?characterEncoding=UTF-8}
 ```
