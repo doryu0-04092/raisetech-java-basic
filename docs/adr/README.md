@@ -70,5 +70,6 @@
 | [0037](0037-created-status-and-location-header.md) | 2つの `POST` は 201 を返し、`Location` に受講生詳細のURLを入れる | 承認 | 2026-12-15 |
 | [0038](0038-datasource-from-environment.md) | DB接続先は `DB_URL` で差し替え、認証情報にフォールバックを置かない | 承認（接続先URLのみ ADR-0039 で置換） | 2026-12-17 |
 | [0039](0039-require-db-url.md) | 接続先URLにもフォールバックを置かない。`DB_URL` を必須にする | 承認 | 2026-12-18 |
+| [0040](0040-managed-master-password.md) | RDSのパスワードは誰も扱わない。Secrets Managerに預けてEC2のIAMロールで読む | 承認 | 2026-12-18 |
 
 **0002〜0009 は過去に下した判断を 2026-11-15 に遡って記録したもの。** 日付は記録日であり決定日ではない。
