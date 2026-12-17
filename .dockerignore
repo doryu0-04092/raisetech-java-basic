@@ -1,0 +1,25 @@
+# Dockerのビルドコンテキストから除外する。.gitignore とは別物で、Dockerは .gitignore を見ない。
+# ここに書き忘れると、イメージの中に残って配布先から読める。
+
+# 秘密情報
+.env
+*.pem
+*.tfvars
+
+# ビルド成果物とキャッシュ（イメージの中で作り直すため不要）
+build/
+.gradle/
+
+# 履歴（数十MBになる）
+.git/
+.github/
+
+# 開発環境の設定
+.idea/
+*.iml
+
+# ドキュメント（実行に不要）
+docs/
+postman/
+archive/
+README.md

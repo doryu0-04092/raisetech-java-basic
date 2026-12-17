@@ -41,5 +41,27 @@ services:
       retries: 20
       start_period: 30s
 
+  app:
+    build: .
+    container_name: app-study
+    restart: unless-stopped
+
+    environment:
+      # ホストは mysql。コンテナ内の localhost は「そのコンテナ自身」を指すため、
+      # localhost と書くとアプリが自分の3306を探して失敗する。
+      DB_URL: jdbc:mysql://mysql:3306/raisetech?characterEncoding=UTF-8
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+
+    ports:
+      # 検証で別ポートを使いたいときは APP_PORT=8081 のように渡す。
+      - "${APP_PORT:-8080}:8080"
+
+    depends_on:
+      mysql:
+        # Flyway が起動時にDBへ接続するため、待ち受け開始まで待つ。
+        # condition を書かないとコンテナの起動順しか保証されず、起動直後に落ちる。
+        condition: service_healthy
+
 volumes:
   mysql-data:

@@ -7,6 +7,15 @@ plugins {
 group = 'com.raisetech'
 version = '1.0-SNAPSHOT'
 
+// コンパイルに使うJavaのバージョンを固定する。
+// 書かないと「Gradleを動かしているJDKのバージョン」になり、
+// Dockerのビルド段のイメージを変えた瞬間に黙って別バージョン向けになる（Issue #39）。
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
 // Lombok を使うための設定。
 // compileOnly が annotationProcessor を継承することで、
 // コンパイル時のアノテーション処理（getter/setter の自動生成）が有効になる。
