@@ -6,12 +6,15 @@ MySQLの構成は [compose.yaml](../compose.yaml) に定義されている。
 ## 起動
 
 ```bash
-docker compose up -d --wait
+docker compose up -d --wait mysql
 ```
 
 `--wait` はヘルスチェックの通過まで待機する。
 MySQLは起動してから接続を受け付けるまで数十秒かかるため、
 これを付けずに直後へ処理を続けると接続エラーになる。
+
+サービス名 `mysql` を付けているのは、**付けないとアプリのコンテナも起動する**ため（ADR-0041）。
+アプリもコンテナで動かす場合は [docker.md](docker.md) を参照。
 
 初回起動時に以下が自動で行われる。
 
