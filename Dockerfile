@@ -10,7 +10,7 @@ WORKDIR /app
 # ここまでの層がキャッシュされ、ソースだけ直したときのビルドが速くなる。
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle gradle
-RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
+RUN ./gradlew dependencies --no-daemon
 
 COPY src src
 
