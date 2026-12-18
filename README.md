@@ -101,6 +101,9 @@ docker exec -i mysql-study mysql -uroot -proot --default-character-set=utf8mb4 r
 
 **274件。** DBは不要（コントローラーは `@WebMvcTest`、リポジトリは H2）。
 
+`main` への push と `main` 宛のプルリクエストでは、GitHub Actions が同じテストを自動で実行する。
+設定は [.github/workflows/test.yml](.github/workflows/test.yml)（ADR-0043）。
+
 ## API
 
 URLはリソースを指し、操作はHTTPメソッドで表す（ADR-0022）。
@@ -133,7 +136,7 @@ GET /students?status=受講中&area=大阪
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0042）。なぜそうしたかはここを見る** |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0043）。なぜそうしたかはここを見る** |
 | **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |

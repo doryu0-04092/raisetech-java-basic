@@ -1,0 +1,42 @@
+# プルリクエストと main への push でテストを実行する（ADR-0043）。
+name: test
+
+on:
+  # main への push と、main 宛のプルリクエストで動かす。
+  # push 側でブランチを絞らないと、同じリポジトリのブランチから出した
+  # プルリクエストで push と pull_request の両方が動き、二重に実行される。
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 既定では書き込み権限まで付く。テストするだけなので読み取りに落とす。
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # 何らかの理由でジョブが固まったときに無制限に回り続けるのを防ぐ。
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: JDKを用意する
+        uses: actions/setup-java@v6
+        with:
+          # build.gradle の toolchain と Dockerfile のベースイメージに合わせる。
+          # ここだけずれると、手元では通ってCIだけ落ちる状態になる。
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Gradleを用意する
+        # 依存関係とビルドキャッシュの保存・復元をこのアクションが行う。
+        # Gradle本体のバージョンは gradle-wrapper.properties が決めるため指定しない。
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: テストを実行する
+        # test ではなく build にしているのは、jarが作れることまで確認するため。
+        # DBも環境変数も要らない（リポジトリ層のテストはH2に差し替わる。ADR-0032）。
+        run: ./gradlew build --no-daemon
