@@ -133,6 +133,30 @@ GET /students?status=受講中&area=大阪
 動作確認は Postman コレクションで行う（23項目）。
 [docs/postman/StudentManagement.postman_collection.json](docs/postman/StudentManagement.postman_collection.json)
 
+## AWS環境（削除済み）
+
+学習の過程で **ALB → EC2 → RDS の3層構成をAWS上に構築し、デプロイして動作確認まで行った**
+（動画46〜49・52）。ALBのURLでAPIが応答し、日本語の登録・取得と、Flywayのマイグレーション
+v1〜v5 がRDSに適用されるところまで確認している。
+
+**2026-12-18 に全て削除した。** 学習を一区切りとしたため、課金を停止している。
+
+| 削除したもの |
+| --- |
+| ALB・ターゲットグループ・Elastic IP |
+| EC2（t3.micro）・EBS 8GB |
+| RDS（db.t4g.micro・MySQL 8.4）・自動スナップショット・Secrets Managerの秘密 |
+| VPC・サブネット7・ルートテーブル4・インターネットゲートウェイ・セキュリティグループ3 |
+| IAMロール `StudentManagementEC2Role`・インスタンスプロファイル |
+| CloudWatchロググループ `RDSOSMetrics` |
+
+**AWSに言及しているADR（0040 など）と `docs/terraform-reference/` は、
+当時の構成を記録したものとして残してある。現在これらのリソースは存在しない。**
+ステータスを「承認」のままにしてあるのは、採用済みのADRを書き換えない方針による（ADR-0001）。
+
+再構築するときの資料は [docs/terraform-console-mapping.md](docs/terraform-console-mapping.md) と
+`docs/terraform-reference/` にある（**読み物。`terraform apply` してはいけない**）。
+
 ## ドキュメント
 
 | ファイル | 内容 |
@@ -152,7 +176,7 @@ GET /students?status=受講中&area=大阪
 ## 既知の未対応事項
 
 **[docs/pre-production-checklist.md](docs/pre-production-checklist.md) に集約してある。**
-本番前に判断する6件（うち1件は対応済み、4件が本番を止める）と、止めないもの7件。
+本番前に判断する6件（うち2件は対応済み、3件が本番を止める、1件は決めるだけ）と、止めないもの8件。
 
 同じ性質の項目が2か所に分かれると片方だけが古くなるため、ここには一覧を置かない。
 特に大きいものだけ挙げると、
