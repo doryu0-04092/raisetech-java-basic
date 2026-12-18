@@ -103,6 +103,7 @@ docker exec -i mysql-study mysql -uroot -proot --default-character-set=utf8mb4 r
 
 `main` への push と `main` 宛のプルリクエストでは、GitHub Actions が同じテストを自動で実行する。
 設定は [.github/workflows/test.yml](.github/workflows/test.yml)（ADR-0043）。
+結果の見方と失敗したときの切り分けは [docs/ci.md](docs/ci.md)。
 
 ## API
 
@@ -144,6 +145,7 @@ GET /students?status=受講中&area=大阪
 | [docs/exception-mapping.md](docs/exception-mapping.md) | 例外 → HTTPステータスの対応表とログの出方 |
 | [docs/database-setup.md](docs/database-setup.md) | ローカルDB環境の構築手順とFlywayの運用ルール |
 | [docs/docker.md](docs/docker.md) | コンテナでの起動・ログの見方・よくある失敗（実測） |
+| [docs/ci.md](docs/ci.md) | CIの結果の見方・よくある失敗（実測）・切り分けの入口 |
 | [docs/terraform-console-mapping.md](docs/terraform-console-mapping.md) | AWSコンソールの入力欄とTerraformの引数の対応表（読み物。実行しない） |
 | [docs/stream-api-notes.md](docs/stream-api-notes.md) | Stream APIの学習メモ（動画25時点） |
 
