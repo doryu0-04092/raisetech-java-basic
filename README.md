@@ -3,7 +3,9 @@
 RaiseTech Javaコースの課題として作っている受講生管理システム。
 Spring Boot + MyBatis + MySQL の REST API。
 
-**このリポジトリは学習用で、手戻り時の確認資料として置いている。** 公開前提ではない（ADR-0010）。
+**このリポジトリは学習用で、ポートフォリオとして公開している（ADR-0042）。**
+認証・認可は未実装で、所有者を検証していない更新処理（IDOR相当）が残っている。
+**実運用には使えない。** 解消していない理由は ADR-0042 に書いた。
 
 ## 技術スタック
 
@@ -131,7 +133,7 @@ GET /students?status=受講中&area=大阪
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0041）。なぜそうしたかはここを見る** |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0042）。なぜそうしたかはここを見る** |
 | **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
