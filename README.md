@@ -136,7 +136,7 @@ GET /students?status=受講中&area=大阪
 
 | ファイル | 内容 |
 |---|---|
-| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0043）。なぜそうしたかはここを見る** |
+| **[docs/adr/](docs/adr/)** | **設計判断の記録（0001〜0044）。なぜそうしたかはここを見る** |
 | **[docs/pre-production-checklist.md](docs/pre-production-checklist.md)** | **本番前に決めること・直すことの索引。未対応事項はここに集約してある** |
 | [docs/implementation-log.md](docs/implementation-log.md) | 動画の課題とADR・PRの対応表。どの課題でどのADRが生まれたかはここを見る |
 | [docs/er-diagram.md](docs/er-diagram.md) | ER図とテーブル設計の理由 |
@@ -161,3 +161,6 @@ GET /students?status=受講中&area=大阪
 ## Git運用
 
 `main` への直コミットは禁止。**Issue → ブランチ → PR → squash merge**（ADR-0031）。
+
+**GitHub側の設定でも止めている**（ADR-0044）。`main` への直接の push はできず、
+`test` が通っていないPRはマージボタンが押せない。マージ方法は squash のみ。
